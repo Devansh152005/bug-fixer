@@ -37,7 +37,11 @@
         </div>
         <div class="preview-actions">
           <p>Found something off? Capture this page and point right at it.</p>
-          <button id="capture-button" class="button button-primary" type="button"><span aria-hidden="true">◎</span> Report a bug</button>
+          <div class="capture-actions">
+            <button id="capture-button" class="button button-primary" type="button"><span aria-hidden="true">◎</span> Report a bug</button>
+            <button id="upload-button" class="button button-quiet" type="button" hidden>Choose screenshot</button>
+            <input id="screenshot-file" type="file" accept="image/png,image/jpeg" hidden>
+          </div>
         </div>
       </div>
 
@@ -71,7 +75,7 @@
   <dialog id="report-dialog" class="modal">
     <form method="dialog" class="modal-head"><div><p class="eyebrow">NEW BUG REPORT</p><h2>Show the agent what you see</h2></div><button class="close-button" aria-label="Close dialog">×</button></form>
     <div class="modal-content">
-      <p class="modal-help">Choose this browser tab when asked to share. Draw on the screenshot and add a concrete note. The image and note are sent to Copilot CLI; never include secrets.</p>
+      <p class="modal-help">Choose this browser tab when asked to capture. If screen capture is unavailable, choose a saved screenshot instead. Draw on it and add a concrete note. The image and note are sent to Copilot CLI; never include secrets.</p>
       <div class="canvas-wrap"><canvas id="mark-canvas" aria-label="Screenshot annotation area"></canvas></div>
       <label class="field-label" for="report-note">What looks wrong?</label>
       <textarea id="report-note" maxlength="1000" rows="3" placeholder="Example: The cart total says 2, but the quantities add up to 3."></textarea>

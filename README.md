@@ -20,7 +20,7 @@ python -m flask --app app run
 
 Open <http://127.0.0.1:5000>. To use a non-default Copilot CLI path, set `COPILOT_CLI` before starting Flask. Set `AGENT_TIMEOUT_SECONDS` to adjust the per-run limit. No model key is stored in this repository.
 
-The app and report database run locally. On **Report a bug**, choose the browser tab in the screen-share picker; draw over the captured screenshot, add a concrete note, and send it. The agent is started non-interactively in `demo/`, receives only view/edit tools and a screenshot attachment, and is instructed not to run commands. It cannot be marked fixed unless the demo files changed, `node --check` passes, and a matching behavior check passes for a known case. Every fix is a separate commit; Undo reverts only the latest fix and refuses if it is no longer `HEAD`.
+The app and report database run locally. On **Report a bug**, choose the browser tab in the screen-share picker. If the browser cannot capture the screen, choose a saved screenshot instead. Draw on the image, add a concrete note, and send it. The agent is started non-interactively in `demo/`, receives only view/edit tools and a screenshot attachment, and is instructed not to run commands. It cannot be marked fixed unless the demo files changed, `node --check` passes, and a matching behavior check passes for a known case. Every fix is a separate commit; Undo reverts only the latest fix and refuses if it is no longer `HEAD`.
 
 The project refuses a fix run when `demo/` has uncommitted changes. This avoids mixing the agent's edits with user work. Avoid using the app while manually editing the demo files.
 

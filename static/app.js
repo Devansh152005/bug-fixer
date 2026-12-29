@@ -1,4 +1,6 @@
 const captureButton = document.querySelector("#capture-button");
+const uploadButton = document.querySelector("#upload-button");
+const screenshotFile = document.querySelector("#screenshot-file");
 const dialog = document.querySelector("#report-dialog");
 const canvas = document.querySelector("#mark-canvas");
 const context = canvas.getContext("2d");
@@ -27,7 +29,7 @@ function escapeHtml(value) {
 
 async function captureScreen() {
   if (!navigator.mediaDevices?.getDisplayMedia) {
-    throw new Error("Screen capture is unavailable. Open this page in a recent browser.");
+    throw new Error("Direct screen capture is not supported in this browser.");
   }
   const stream = await navigator.mediaDevices.getDisplayMedia({
     video: { displaySurface: "browser" },
@@ -41,30 +43,68 @@ async function captureScreen() {
       if (video.readyState >= 2) resolve();
       else video.addEventListener("loadeddata", resolve, { once: true });
     });
-    const image = document.createElement("canvas");
-    image.width = video.videoWidth;
-    image.height = video.videoHeight;
-    image.getContext("2d").drawImage(video, 0, 0);
-    return image;
+    const screenshot = document.createElement("canvas");
+    screenshot.width = video.videoWidth;
+    screenshot.height = video.videoHeight;
+    screenshot.getContext("2d").drawImage(video, 0, 0);
+    return screenshot;
   } finally {
     stream.getTracks().forEach((track) => track.stop());
   }
 }
 
+function openReportDialog(image) {
+  capturedImage = image;
+  canvas.width = image.width;
+  canvas.height = image.height;
+  context.drawImage(image, 0, 0);
+  errorText.textContent = "";
+  noteInput.value = "";
+  dialog.showModal();
+}
+
 captureButton.addEventListener("click", async () => {
   captureButton.disabled = true;
   try {
-    capturedImage = await captureScreen();
-    canvas.width = capturedImage.width;
-    canvas.height = capturedImage.height;
-    context.drawImage(capturedImage, 0, 0);
-    errorText.textContent = "";
-    noteInput.value = "";
-    dialog.showModal();
+    openReportDialog(await captureScreen());
   } catch (error) {
-    if (error.name !== "NotAllowedError") showToast(error.message || "Could not capture the screen.");
+    uploadButton.hidden = false;
+    showToast(error.message || "Could not capture the screen.");
   } finally {
     captureButton.disabled = false;
+  }
+});
+
+uploadButton.addEventListener("click", () => screenshotFile.click());
+screenshotFile.addEventListener("change", async () => {
+  const file = screenshotFile.files[0];
+  screenshotFile.value = "";
+  if (!file) return;
+  if (!["image/png", "image/jpeg"].includes(file.type)) {
+    showToast("Choose a PNG or JPEG screenshot.");
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    showToast("Screenshots must be 5 MB or smaller.");
+    return;
+  }
+  const image = new Image();
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error("The selected file is not a valid image."));
+      image.src = objectUrl;
+    });
+    const screenshot = document.createElement("canvas");
+    screenshot.width = image.naturalWidth;
+    screenshot.height = image.naturalHeight;
+    screenshot.getContext("2d").drawImage(image, 0, 0);
+    openReportDialog(screenshot);
+  } catch (error) {
+    showToast(error.message || "Could not load the screenshot.");
+  } finally {
+    URL.revokeObjectURL(objectUrl);
   }
 });
 
