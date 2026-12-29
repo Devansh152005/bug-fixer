@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app import create_app, database_session, process_report
+from app import DEMO_DIR, create_app, database_session, process_report
 
 
 class ReportFlowTests(unittest.TestCase):
@@ -77,10 +77,14 @@ class ReportFlowTests(unittest.TestCase):
         with (
             patch("app.git_output", side_effect=["", "", ""]),
             patch("app.shutil.which", return_value="copilot"),
-            patch("app.subprocess.run", return_value=result),
+            patch("app.subprocess.run", return_value=result) as run_agent,
         ):
             process_report(self.app, "report-id")
 
+        arguments = run_agent.call_args.args[0]
+        self.assertIn("--allow-tool=edit", arguments)
+        self.assertIn("--available-tools=view,edit", arguments)
+        self.assertIn(f"--add-dir={DEMO_DIR}", arguments)
         with database_session(self.database) as db:
             row = db.execute(
                 "SELECT status, explanation, agent_output FROM reports WHERE id = ?",

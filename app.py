@@ -257,6 +257,7 @@ def process_report(app: Flask, report_id: str) -> None:
                 prompt,
                 "--silent",
                 "--available-tools=view,edit",
+                "--allow-tool=edit",
                 f"--add-dir={DEMO_DIR}",
                 f"--attachment={report['image_path']}",
             ]
