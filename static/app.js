@@ -14,6 +14,8 @@ const toast = document.querySelector("#toast");
 let capturedImage = null;
 let drawing = false;
 let pollTimer = null;
+let lastStatuses = new Map();
+let lastRendered = "";
 
 function showToast(message) {
   toast.textContent = message;
@@ -163,7 +165,7 @@ document.querySelector("#send-report").addEventListener("click", async (event) =
     await refreshReports();
     if (result.status === "not_fixed") showToast("The report needs one more detail.");
     else showToast("Report sent. Watching the agent work.");
-    watchReport(result.id);
+    startPolling();
   } catch (error) {
     errorText.textContent = error.message;
   } finally {
@@ -181,7 +183,12 @@ function statusName(status) {
 
 async function refreshReports() {
   const response = await fetch("/api/reports");
+  if (!response.ok) throw new Error("Could not load reports.");
   const reports = await response.json();
+  lastStatuses = new Map(reports.map((report) => [report.id, report.status]));
+  const rendered = JSON.stringify(reports);
+  if (rendered === lastRendered) return reports;
+  lastRendered = rendered;
   reportCount.textContent = reports.length;
   const latestFix = reports.find((report) => report.status === "fixed" && report.commit_sha);
   undoButton.disabled = !latestFix;
@@ -190,6 +197,7 @@ async function refreshReports() {
       <span class="report-note">${escapeHtml(report.note)}</span>
       <span class="status-tag status-${escapeHtml(report.status)}">${escapeHtml(statusName(report.status))}</span>
       ${report.explanation ? `<span class="report-explanation">${escapeHtml(report.explanation)}</span>` : ""}
+      ${report.agent_output ? `<span class="report-explanation"><b>Agent:</b> ${escapeHtml(report.agent_output)}</span>` : ""}
     </article>`).join("") : '<p class="empty-state">No bug reports yet. Try one of the demo cases below.</p>';
   log.innerHTML = reports.some((report) => report.status !== "not_fixed" || report.agent_output)
     ? reports.map((report) => `
@@ -201,29 +209,34 @@ async function refreshReports() {
         ${report.explanation ? `<p>${escapeHtml(report.explanation)}</p>` : ""}
       </article>`).join("")
     : '<p class="empty-state">Agent exchanges will appear here.</p>';
+  return reports;
 }
 
-function watchReport(id) {
-  if (pollTimer) window.clearInterval(pollTimer);
-  let attempts = 0;
-  pollTimer = window.setInterval(async () => {
-    attempts += 1;
-    await refreshReports();
-    const response = await fetch(`/api/reports/${id}`);
-    const report = await response.json();
-    if (["fixed", "not_fixed", "failed", "undone"].includes(report.status)) {
-      window.clearInterval(pollTimer);
-      pollTimer = null;
-      if (report.status === "fixed") {
-        document.querySelector("#demo-frame").contentWindow.location.reload();
-        showToast("Fix verified. The demo page has reloaded.");
-      }
+// Watches every unfinished report, so it also resumes after a page reload.
+async function pollReports() {
+  pollTimer = null;
+  let active = true;
+  try {
+    const before = lastStatuses;
+    const reports = await refreshReports();
+    active = reports.some((report) => ["waiting", "working"].includes(report.status));
+    const finished = reports.filter((report) =>
+      ["waiting", "working"].includes(before.get(report.id)) &&
+      !["waiting", "working"].includes(report.status));
+    if (finished.some((report) => report.status === "fixed")) {
+      document.querySelector("#demo-frame").contentWindow.location.reload();
+      showToast("Fix verified. The demo page has reloaded.");
+    } else if (finished.length) {
+      showToast("Not fixed. See the report for the reason.");
     }
-    if (attempts > 120) {
-      window.clearInterval(pollTimer);
-      pollTimer = null;
-    }
-  }, 1500);
+  } catch {
+    // The server may be briefly unavailable; keep trying.
+  }
+  if (active) startPolling();
+}
+
+function startPolling() {
+  if (!pollTimer) pollTimer = window.setTimeout(pollReports, 1500);
 }
 
 undoButton.addEventListener("click", async () => {
@@ -232,6 +245,7 @@ undoButton.addEventListener("click", async () => {
   const result = await response.json();
   if (!response.ok) {
     showToast(result.error || "Undo failed.");
+    lastRendered = "";
     await refreshReports();
     return;
   }
@@ -240,4 +254,6 @@ undoButton.addEventListener("click", async () => {
   showToast("Last fix undone and recorded in Git.");
 });
 
-refreshReports().catch(() => showToast("Could not load reports."));
+refreshReports()
+  .catch(() => showToast("Could not load reports."))
+  .finally(startPolling);

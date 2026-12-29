@@ -10,6 +10,8 @@ from app import (
     copilot_command,
     create_app,
     database_session,
+    drain_queue,
+    judge_fix,
     process_report,
 )
 
@@ -70,35 +72,158 @@ class ReportFlowTests(unittest.TestCase):
         self.assertEqual(invalid_image.status_code, 400)
 
     def test_agent_response_is_kept_when_no_files_change(self):
+        screenshot = Path(self.temp_dir.name) / "screenshot.png"
+        screenshot.write_bytes(b"png")
         with database_session(self.database) as db:
             db.execute(
                 """INSERT INTO reports
                    (id, note, image_path, status, created_at)
                    VALUES (?, ?, ?, ?, ?)""",
-                ("report-id", "Fresh Today is too faint", "screenshot.png", "waiting", "now"),
+                ("report-id", "Fresh Today is too faint", str(screenshot), "waiting", "now"),
             )
         result = subprocess.CompletedProcess(
             args=["copilot"], returncode=0, stdout="No files were changed.", stderr=""
         )
+
+        def run_agent(args, **kwargs):
+            if any(str(argument).endswith("demo-check.cjs") for argument in args):
+                return subprocess.CompletedProcess(args, 1, "", "")
+            workspace = Path(kwargs["cwd"])
+            self.assertTrue((workspace / "styles.css").is_file())
+            attachment = next(
+                argument.split("=", 1)[1]
+                for argument in args
+                if argument.startswith("--attachment=")
+            )
+            self.assertTrue(Path(attachment).is_file())
+            return result
+
         with (
-            patch("app.git_output", side_effect=["", "", ""]),
+            patch("app.git_output", return_value=""),
             patch("app.shutil.which", return_value="copilot"),
-            patch("app.subprocess.run", return_value=result) as run_agent,
+            patch("app.subprocess.run", side_effect=run_agent) as run_agent_call,
         ):
             process_report(self.app, "report-id")
 
-        arguments = run_agent.call_args.args[0]
-        self.assertIn("--allow-tool=edit", arguments)
-        self.assertIn("--available-tools=view,edit", arguments)
-        self.assertIn(f"--add-dir={DEMO_DIR}", arguments)
+        arguments = run_agent_call.call_args.args[0]
+        self.assertIn("--allow-tool=write", arguments)
+        self.assertNotIn("--disallow-temp-dir", arguments)
+        self.assertIn("--trust-folder", arguments)
+        self.assertIn("--available-tools=view,edit,apply_patch", arguments)
+        self.assertNotIn(f"--add-dir={DEMO_DIR}", arguments)
+        self.assertEqual(run_agent_call.call_args.kwargs["encoding"], "utf-8")
+        self.assertEqual(run_agent_call.call_args.kwargs["errors"], "replace")
+        self.assertFalse(Path(run_agent_call.call_args.kwargs["cwd"]).exists())
         with database_session(self.database) as db:
             row = db.execute(
                 "SELECT status, explanation, agent_output FROM reports WHERE id = ?",
                 ("report-id",),
             ).fetchone()
         self.assertEqual(row[0], "not_fixed")
-        self.assertIn("did not make a change", row[1])
+        self.assertIn("made no change", row[1])
         self.assertEqual(row[2], "No files were changed.")
+
+    def test_agent_changes_are_copied_from_isolated_workspace(self):
+        screenshot = Path(self.temp_dir.name) / "screenshot.png"
+        screenshot.write_bytes(b"png")
+        with database_session(self.database) as db:
+            db.execute(
+                """INSERT INTO reports
+                   (id, note, image_path, status, created_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                ("report-fixed", "Fresh Today is not visible", str(screenshot), "waiting", "now"),
+            )
+        stylesheet = DEMO_DIR / "styles.css"
+        original_stylesheet = stylesheet.read_bytes()
+        agent_result = subprocess.CompletedProcess(
+            args=["copilot"], returncode=0, stdout="Improved label contrast.", stderr=""
+        )
+        node_result = subprocess.CompletedProcess(
+            args=["node"], returncode=0, stdout="", stderr=""
+        )
+
+        def run_process(args, **kwargs):
+            if Path(kwargs["cwd"]).name.startswith(".patchwork-agent-"):
+                agent_stylesheet = Path(kwargs["cwd"]) / "styles.css"
+                content = agent_stylesheet.read_text(encoding="utf-8")
+                content = content.replace("color:#dbddce", "color:#3d7552")
+                content = content.replace("font-size:6px", "font-size:9px")
+                agent_stylesheet.write_text(content, encoding="utf-8")
+                return agent_result
+            if args[-1] == "visual" and "color:#dbddce" in stylesheet.read_text(encoding="utf-8"):
+                return subprocess.CompletedProcess(args, 1, "", "low contrast")
+            return node_result
+
+        def fake_git(*args):
+            if args[0] == "rev-parse":
+                return "commit-sha"
+            return ""
+
+        try:
+            with (
+                patch("app.git_output", side_effect=fake_git),
+                patch(
+                    "app.shutil.which",
+                    side_effect=lambda command: {
+                        "copilot": "copilot",
+                        "node": "node",
+                    }.get(command),
+                ),
+                patch("app.subprocess.run", side_effect=run_process),
+            ):
+                process_report(self.app, "report-fixed")
+
+            updated_stylesheet = stylesheet.read_text(encoding="utf-8")
+            self.assertIn("color:#3d7552", updated_stylesheet)
+            self.assertIn("font-size:9px", updated_stylesheet)
+            with database_session(self.database) as db:
+                row = db.execute(
+                    "SELECT status, commit_sha FROM reports WHERE id = ?",
+                    ("report-fixed",),
+                ).fetchone()
+            self.assertEqual(row[0], "fixed")
+            self.assertEqual(row[1], "commit-sha")
+        finally:
+            stylesheet.write_bytes(original_stylesheet)
+
+    def test_fix_needs_a_check_that_went_from_failing_to_passing(self):
+        before = {"visual": True, "count": False, "filter": False}
+        fixed = {**before, "count": True}
+        self.assertTrue(judge_fix("count", before, fixed)[0])
+        self.assertTrue(judge_fix(None, before, fixed)[0])
+        # Nothing proves the change: unknown bug, already passing, or wrong bug.
+        self.assertFalse(judge_fix(None, before, before)[0])
+        self.assertFalse(judge_fix("visual", before, before)[0])
+        self.assertFalse(judge_fix("filter", before, fixed)[0])
+        # A fix that breaks something else is rejected.
+        self.assertFalse(judge_fix("count", before, {**fixed, "visual": False})[0])
+
+    def test_queue_runs_in_order_and_survives_a_crash(self):
+        with database_session(self.database) as db:
+            for report_id in ("z-first", "a-second", "m-third"):
+                db.execute(
+                    """INSERT INTO reports (id, note, image_path, status, created_at)
+                       VALUES (?, 'note', 'x.png', 'waiting', 'now')""",
+                    (report_id,),
+                )
+        seen = []
+
+        def fake_process(app, report_id):
+            seen.append(report_id)
+            with database_session(self.database) as db:
+                db.execute(
+                    "UPDATE reports SET status = 'working' WHERE id = ?", (report_id,)
+                )
+            if report_id == "z-first":
+                raise ValueError("boom")
+
+        self.app.logger.disabled = True
+        with patch("app.process_report", side_effect=fake_process):
+            drain_queue(self.app)
+        self.assertEqual(seen, ["z-first", "a-second", "m-third"])
+        first = self.client.get("/api/reports/z-first").json
+        self.assertEqual(first["status"], "not_fixed")
+        self.assertIn("boom", first["explanation"])
 
     def test_windows_npm_launcher_uses_node_entry_point(self):
         root = Path(self.temp_dir.name)
