@@ -4,6 +4,7 @@ Patchwork is a one-page Flask app with a small shopping-basket site inside it. Y
 
 - [Decisions, known problems and unfinished parts](DECISIONS.md)
 - [AI log](AI_LOG.md)
+- [Video script](video/SCRIPT.md) and [how the video was made](video/PROMPTS.md)
 
 ## How it works
 
@@ -60,16 +61,23 @@ Time and cost were measured on 29 December 2026.
 
 | Case | Note to send | Result |
 |---|---|---|
-| Looks wrong | "Fresh Today is not visible clearly" | Fixed in `88e4d17` |
-| Counts wrong | "Basket badge shows 2 but the quantities add up to 3" | Fixed in `8326f52`. The badge now adds up quantities instead of counting rows. |
+| Looks wrong | "Fresh Today is not visible clearly" | Fixed in `778fe39` |
+| Counts wrong | "Basket badge shows 2 but the quantities add up to 3" | Fixed in `bc1970d`. The badge now adds up quantities instead of counting rows. |
 | Unclear report | "This looks wrong" | Not fixed. The app asks for more detail and doesn't start the agent. |
-| Agent gets it wrong | "The basket total ignores the 10% multi-buy discount" | Not fixed on the first try, then fixed in `b8444a1` after a clearer report |
+| Agent gets it wrong | "The basket total ignores the 10% multi-buy discount" | Not fixed on the first try, then fixed in `a26071a` after a clearer report |
 
-Each fix was later undone to restore the bug for the demo, so the history also contains a revert commit for each one.
+These are the runs shown in the video. The history also contains earlier fixes of the same bugs, each followed by a revert commit that restored the bug.
 
-**How the agent got it wrong:** the basket total and the free delivery message each calculate the total separately, and both ignore the discount. The agent fixed only the total. The `total` check found that the delivery message was still wrong, so the change was discarded. A second report named both problems, and that fix passed.
+**How the agent got it wrong:** the basket total and the free delivery message each calculate the total separately, and both ignore the discount. The agent fixed only the total. The `total` check found that the delivery message was still wrong, so the change was discarded. A second report named both problems, and that fix passed. The agent doesn't always slip: with the first note it missed the delivery message in 5 of 6 tries, and fixed both places in the other.
 
 **What was tried first:** clicking "Hide completed" on and off within 1.5 seconds makes the completed row disappear. The agent fixed that bug correctly on its first completed try, so a harder one was needed. It is still in the demo.
+
+**To try the cases yourself:** three of the bugs are now fixed. Bring them back with:
+
+```powershell
+git checkout 7e7a59d -- demo
+git commit -m "Restore the planted bugs"
+```
 
 ## Tests
 
@@ -81,4 +89,4 @@ node tests/demo-check.cjs total
 node tests/demo-check.cjs filter
 ```
 
-The four `demo-check` commands fail while the bugs are planted; that is expected. Stop the app before running the unit tests, because one test briefly edits `demo/styles.css` and then restores it.
+Each `demo-check` command fails while its bug is present. At the moment only `filter` fails. Stop the app before running the unit tests, because one test briefly edits `demo/styles.css` and then restores it.

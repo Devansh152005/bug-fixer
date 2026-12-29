@@ -27,8 +27,8 @@
 
 ## Unfinished: what I would do next
 
-1. Replace keyword matching with something that understands the note, while still requiring a check.
-2. Give the agent the failed check's message and let it try once more before showing "not fixed".
+1. Give the agent the failed check's message and let it try again by itself, with a limit on the number of tries.
+2. Support new kinds of bugs: the agent turns a report into a failing test, and a person approves that test before any code changes. This would also replace keyword matching.
 3. Resume or close interrupted reports when the server starts.
 4. Pin the model so results are repeatable.
 5. Allow older fixes to be undone.
