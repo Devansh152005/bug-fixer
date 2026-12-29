@@ -29,7 +29,9 @@ function renderBasket() {
       <span class="quantity">× ${item.quantity}</span>
       <strong class="price">$${linePrice(item).toFixed(2)}</strong>
     </article>`).join("");
-  document.querySelector("#cart-count").textContent = basketItems.length - basketItems.filter((item) => item.completed).length;
+  document.querySelector("#cart-count").textContent = basketItems
+    .filter((item) => !item.completed)
+    .reduce((count, item) => count + item.quantity, 0);
   const total = basketItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
   document.querySelector("#cart-total").textContent = `$${total.toFixed(2)}`;
   renderDelivery();
