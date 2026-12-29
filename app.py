@@ -62,7 +62,8 @@ def create_app(test_config: dict | None = None) -> Flask:
     def reports():
         with database_session(app.config["DATABASE"]) as db:
             rows = db.execute(
-                """SELECT id, note, prompt, status, explanation, created_at, commit_sha
+                """SELECT id, note, prompt, status, explanation, agent_output,
+                          created_at, commit_sha
                    FROM reports ORDER BY created_at DESC LIMIT 25"""
             ).fetchall()
         return jsonify([dict(row) for row in rows])
@@ -223,6 +224,7 @@ def process_report(app: Flask, report_id: str) -> None:
             return
 
         update_report(app, report_id, status="working")
+        agent_output = ""
         try:
             dirty = git_output("status", "--porcelain", "--", "demo")
             if dirty:
@@ -230,12 +232,11 @@ def process_report(app: Flask, report_id: str) -> None:
                     "The demo files have local changes. Commit or undo them before "
                     "starting another agent run."
                 )
-            cli = os.environ.get("COPILOT_CLI", "copilot")
-            executable = shutil.which(cli)
+            executable = shutil.which("copilot")
             if not executable:
                 raise RuntimeError(
-                    "GitHub Copilot CLI is not installed or not on PATH. "
-                    "Install and sign in to Copilot CLI, then retry."
+                    "The `copilot` command is not on PATH. Install GitHub Copilot CLI, "
+                    "sign in, and restart this app before retrying."
                 )
 
             prompt = (
@@ -268,6 +269,7 @@ def process_report(app: Flask, report_id: str) -> None:
                 check=False,
             )
             agent_output = (result.stdout + "\n" + result.stderr).strip()[-8000:]
+            update_report(app, report_id, agent_output=agent_output)
             if result.returncode:
                 raise RuntimeError(
                     f"Copilot CLI exited with code {result.returncode}. "
@@ -334,13 +336,17 @@ def process_report(app: Flask, report_id: str) -> None:
                 agent_output=agent_output,
                 commit_sha=commit_sha,
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as error:
             cleanup_demo_changes()
+            partial_output = error.stdout or ""
+            if isinstance(partial_output, bytes):
+                partial_output = partial_output.decode(errors="replace")
             update_report(
                 app,
                 report_id,
                 status="failed",
                 explanation="The agent exceeded its time limit. No fix was marked complete.",
+                agent_output=(agent_output + "\n" + partial_output).strip()[-8000:],
             )
         except (RuntimeError, subprocess.CalledProcessError) as error:
             cleanup_demo_changes()
@@ -349,6 +355,7 @@ def process_report(app: Flask, report_id: str) -> None:
                 report_id,
                 status="not_fixed",
                 explanation=str(error),
+                agent_output=agent_output,
             )
 
 

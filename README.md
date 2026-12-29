@@ -18,7 +18,9 @@ python -m pip install -r requirements.txt
 python -m flask --app app run
 ```
 
-Open <http://127.0.0.1:5000>. To use a non-default Copilot CLI path, set `COPILOT_CLI` before starting Flask. Set `AGENT_TIMEOUT_SECONDS` to adjust the per-run limit. No model key is stored in this repository.
+Open <http://127.0.0.1:5000>. Set `AGENT_TIMEOUT_SECONDS` to adjust the per-run limit. No model key is stored in this repository.
+
+Before using the repair button, run `copilot login` in a terminal and complete GitHub's authorization page after reviewing the requested access. A GitHub CLI login alone may not sign the Copilot CLI in.
 
 The app and report database run locally. On **Report a bug**, choose the browser tab in the screen-share picker. If the browser cannot capture the screen, choose a saved screenshot instead. Draw on the image, add a concrete note, and send it. The agent is started non-interactively in `demo/`, receives only view/edit tools and a screenshot attachment, and is instructed not to run commands. It cannot be marked fixed unless the demo files changed, `node --check` passes, and a matching behavior check passes for a known case. Every fix is a separate commit; Undo reverts only the latest fix and refuses if it is no longer `HEAD`.
 

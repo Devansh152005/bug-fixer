@@ -1,10 +1,11 @@
 import base64
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app import create_app
+from app import create_app, database_session, process_report
 
 
 class ReportFlowTests(unittest.TestCase):
@@ -61,6 +62,33 @@ class ReportFlowTests(unittest.TestCase):
         )
         self.assertEqual(missing_note.status_code, 400)
         self.assertEqual(invalid_image.status_code, 400)
+
+    def test_agent_response_is_kept_when_no_files_change(self):
+        with database_session(self.database) as db:
+            db.execute(
+                """INSERT INTO reports
+                   (id, note, image_path, status, created_at)
+                   VALUES (?, ?, ?, ?, ?)""",
+                ("report-id", "Fresh Today is too faint", "screenshot.png", "waiting", "now"),
+            )
+        result = subprocess.CompletedProcess(
+            args=["copilot"], returncode=0, stdout="No files were changed.", stderr=""
+        )
+        with (
+            patch("app.git_output", side_effect=["", "", ""]),
+            patch("app.shutil.which", return_value="copilot"),
+            patch("app.subprocess.run", return_value=result),
+        ):
+            process_report(self.app, "report-id")
+
+        with database_session(self.database) as db:
+            row = db.execute(
+                "SELECT status, explanation, agent_output FROM reports WHERE id = ?",
+                ("report-id",),
+            ).fetchone()
+        self.assertEqual(row[0], "not_fixed")
+        self.assertIn("did not make a change", row[1])
+        self.assertEqual(row[2], "No files were changed.")
 
 
 if __name__ == "__main__":

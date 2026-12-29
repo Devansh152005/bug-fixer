@@ -197,7 +197,7 @@ async function refreshReports() {
         <b>Report:</b> ${escapeHtml(report.note)}<br>
         ${report.prompt ? `<b>Prompt sent:</b><pre>${escapeHtml(report.prompt)}</pre>` : ""}
         <span>${escapeHtml(statusName(report.status))} · ${escapeHtml(report.created_at)}</span>
-        ${report.agent_output ? `<pre>${escapeHtml(report.agent_output)}</pre>` : ""}
+        ${report.agent_output ? `<b>Agent response / diagnostics:</b><pre>${escapeHtml(report.agent_output)}</pre>` : ""}
         ${report.explanation ? `<p>${escapeHtml(report.explanation)}</p>` : ""}
       </article>`).join("")
     : '<p class="empty-state">Agent exchanges will appear here.</p>';
