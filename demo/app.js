@@ -12,9 +12,12 @@ function linePrice(item) {
   return item.quantity >= 2 ? price * (1 - MULTI_BUY_DISCOUNT) : price;
 }
 
-function renderDelivery() {
-  const spent = basketItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
-  const remaining = FREE_DELIVERY_AT - spent;
+function basketTotal() {
+  return basketItems.reduce((sum, item) => sum + linePrice(item), 0);
+}
+
+function renderDelivery(total) {
+  const remaining = FREE_DELIVERY_AT - total;
   document.querySelector("#delivery-hint").textContent = remaining > 0
     ? `Add $${remaining.toFixed(2)} for free delivery`
     : "Free delivery unlocked";
@@ -30,9 +33,9 @@ function renderBasket() {
       <strong class="price">$${linePrice(item).toFixed(2)}</strong>
     </article>`).join("");
   document.querySelector("#cart-count").textContent = basketItems.length - basketItems.filter((item) => item.completed).length;
-  const total = basketItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+  const total = basketTotal();
   document.querySelector("#cart-total").textContent = `$${total.toFixed(2)}`;
-  renderDelivery();
+  renderDelivery(total);
 }
 
 document.querySelector("#hide-completed").addEventListener("click", (event) => {
