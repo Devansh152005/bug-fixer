@@ -5,7 +5,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from app import DEMO_DIR, create_app, database_session, process_report
+from app import (
+    DEMO_DIR,
+    copilot_command,
+    create_app,
+    database_session,
+    process_report,
+)
 
 
 class ReportFlowTests(unittest.TestCase):
@@ -93,6 +99,25 @@ class ReportFlowTests(unittest.TestCase):
         self.assertEqual(row[0], "not_fixed")
         self.assertIn("did not make a change", row[1])
         self.assertEqual(row[2], "No files were changed.")
+
+    def test_windows_npm_launcher_uses_node_entry_point(self):
+        root = Path(self.temp_dir.name)
+        launcher = root / "copilot.cmd"
+        node = root / "node.exe"
+        entry_point = root / "node_modules" / "@github" / "copilot" / "npm-loader.js"
+        launcher.touch()
+        node.touch()
+        entry_point.parent.mkdir(parents=True)
+        entry_point.touch()
+
+        with patch(
+            "app.shutil.which",
+            side_effect=lambda command: {
+                "copilot": str(launcher),
+                "node": str(node),
+            }.get(command),
+        ):
+            self.assertEqual(copilot_command(), [str(node), str(entry_point)])
 
 
 if __name__ == "__main__":

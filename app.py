@@ -232,12 +232,7 @@ def process_report(app: Flask, report_id: str) -> None:
                     "The demo files have local changes. Commit or undo them before "
                     "starting another agent run."
                 )
-            executable = shutil.which("copilot")
-            if not executable:
-                raise RuntimeError(
-                    "The `copilot` command is not on PATH. Install GitHub Copilot CLI, "
-                    "sign in, and restart this app before retrying."
-                )
+            agent_command = copilot_command()
 
             prompt = (
                 "Fix the reported bug in this demo website. The screenshot and note "
@@ -252,7 +247,7 @@ def process_report(app: Flask, report_id: str) -> None:
             )
             update_report(app, report_id, prompt=prompt)
             args = [
-                executable,
+                *agent_command,
                 "--prompt",
                 prompt,
                 "--silent",
@@ -369,6 +364,30 @@ def identify_case(note: str) -> str | None:
     if any(word in text for word in ("hide completed", "completed filter", "filter", "reappear")):
         return "filter"
     return None
+
+
+def copilot_command() -> list[str]:
+    executable = shutil.which("copilot")
+    if not executable:
+        raise RuntimeError(
+            "The `copilot` command is not on PATH. Install GitHub Copilot CLI, "
+            "sign in, and restart this app before retrying."
+        )
+
+    launcher = Path(executable)
+    if launcher.suffix.casefold() not in {".cmd", ".bat"}:
+        return [executable]
+
+    node = shutil.which("node")
+    entry_point = (
+        launcher.parent / "node_modules" / "@github" / "copilot" / "npm-loader.js"
+    )
+    if not node or not entry_point.is_file():
+        raise RuntimeError(
+            "The Copilot npm launcher was found, but its Node.js entry point is "
+            "missing. Reinstall GitHub Copilot CLI and restart this app."
+        )
+    return [node, str(entry_point)]
 
 
 def cleanup_demo_changes() -> None:
