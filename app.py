@@ -20,21 +20,6 @@ ROOT = Path(__file__).resolve().parent
 DEMO_DIR = ROOT / "demo"
 DEMO_FILES = ("index.html", "app.js", "styles.css")
 REPORT_IMAGE = re.compile(r"^data:image/(png|jpeg);base64,([A-Za-z0-9+/=]+)$")
-VAGUE_NOTES = {
-    "this looks wrong",
-    "looks wrong",
-    "something is broken",
-    "it's broken",
-    "it is broken",
-    "not right",
-    "doesn't work",
-    "does not work",
-    "fix it",
-    "wrong",
-    "bug",
-    "it is wrong",
-    "this is wrong",
-}
 DEMO_CHECKS = {
     "visual": "Fresh Today label contrast",
     "count": "basket badge count",
@@ -103,11 +88,12 @@ def create_app(test_config: dict | None = None) -> Flask:
         image_path = uploads_dir / f"{report_id}.{match.group(1)}"
         image_path.write_bytes(image_bytes)
         created_at = datetime.now(timezone.utc).isoformat()
-        needs_clarification = note.casefold().strip(" .!?") in VAGUE_NOTES
+        needs_clarification = identify_case(note) is None
         status = "not_fixed" if needs_clarification else "waiting"
         explanation = (
-            "Please add one detail about what looks wrong and where to find it. "
-            "No agent run was started."
+            "I can't tell which problem this describes, so no agent run was started. "
+            "Please send a new report that names the part of the page and what you "
+            "expected, for example: the basket badge shows 2 but should show 3."
             if needs_clarification
             else ""
         )
@@ -435,19 +421,21 @@ def judge_fix(
     test_case: str | None, before: dict[str, str], after: dict[str, str]
 ) -> tuple[bool, str]:
     """Accept a fix only if a failing check now passes and nothing else broke."""
+    if test_case is None:
+        return False, "The note could not be linked to a known check."
     broken = [DEMO_CHECKS[name] for name in before if not before[name] and after[name]]
     if broken:
         return False, (
             f"The agent's change broke another check ({', '.join(broken)}), "
             "so it was discarded."
         )
-    if test_case and after[test_case]:
+    if after[test_case]:
         return False, (
             f"The agent changed the code, but the {DEMO_CHECKS[test_case]} check "
             f"still fails, so the change was discarded. {after[test_case]}"
         )
     repaired = [name for name in before if before[name] and not after[name]]
-    if not repaired or (test_case and test_case not in repaired):
+    if test_case not in repaired:
         return False, (
             "The agent changed the code, but no automatic check could confirm that "
             "it fixes this report, so the change was discarded."
@@ -457,8 +445,9 @@ def judge_fix(
 
 
 def identify_case(note: str) -> str | None:
+    """Link a note to the check that can prove its fix, or None if unclear."""
     text = note.casefold()
-    if any(word in text for word in ("fresh today", "contrast", "readable", "unreadable")):
+    if any(word in text for word in ("fresh", "contrast", "readable", "hard to read")):
         return "visual"
     if any(word in text for word in ("basket total", "discount", "multi-buy", "free delivery")):
         return "total"
