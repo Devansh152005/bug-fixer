@@ -109,6 +109,7 @@ class ReportFlowTests(unittest.TestCase):
         self.assertIn("--allow-tool=write", arguments)
         self.assertNotIn("--disallow-temp-dir", arguments)
         self.assertIn("--trust-folder", arguments)
+        self.assertIn("--max-ai-credits=30", arguments)
         self.assertIn("--available-tools=view,edit,apply_patch", arguments)
         self.assertNotIn(f"--add-dir={DEMO_DIR}", arguments)
         self.assertEqual(run_agent_call.call_args.kwargs["encoding"], "utf-8")
@@ -187,16 +188,18 @@ class ReportFlowTests(unittest.TestCase):
             stylesheet.write_bytes(original_stylesheet)
 
     def test_fix_needs_a_check_that_went_from_failing_to_passing(self):
-        before = {"visual": True, "count": False, "filter": False}
-        fixed = {**before, "count": True}
+        before = {"visual": "", "count": "Badge is 2", "filter": "Row is missing"}
+        fixed = {**before, "count": ""}
         self.assertTrue(judge_fix("count", before, fixed)[0])
         self.assertTrue(judge_fix(None, before, fixed)[0])
         # Nothing proves the change: unknown bug, already passing, or wrong bug.
         self.assertFalse(judge_fix(None, before, before)[0])
         self.assertFalse(judge_fix("visual", before, before)[0])
-        self.assertFalse(judge_fix("filter", before, fixed)[0])
+        accepted, reason = judge_fix("filter", before, fixed)
+        self.assertFalse(accepted)
+        self.assertIn("Row is missing", reason)
         # A fix that breaks something else is rejected.
-        self.assertFalse(judge_fix("count", before, {**fixed, "visual": False})[0])
+        self.assertFalse(judge_fix("count", before, {**fixed, "visual": "Faint"})[0])
 
     def test_queue_runs_in_order_and_survives_a_crash(self):
         with database_session(self.database) as db:

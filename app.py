@@ -38,6 +38,7 @@ VAGUE_NOTES = {
 DEMO_CHECKS = {
     "visual": "Fresh Today label contrast",
     "count": "basket badge count",
+    "total": "basket total and free delivery",
     "filter": "Hide completed filter",
 }
 # AGENT_LOCK protects the demo files; QUEUE_LOCK allows only one queue worker.
@@ -51,6 +52,7 @@ def create_app(test_config: dict | None = None) -> Flask:
         DATABASE=str(ROOT / "instance" / "reports.sqlite3"),
         MAX_CONTENT_LENGTH=7 * 1024 * 1024,
         AGENT_TIMEOUT_SECONDS=int(os.environ.get("AGENT_TIMEOUT_SECONDS", "180")),
+        AGENT_MAX_CREDITS=os.environ.get("AGENT_MAX_CREDITS", "30"),
         TESTING=False,
     )
     if test_config:
@@ -303,6 +305,7 @@ def process_report(app: Flask, report_id: str) -> None:
                     "--available-tools=view,edit,apply_patch",
                     "--allow-tool=write",
                     "--trust-folder",
+                    f"--max-ai-credits={app.config['AGENT_MAX_CREDITS']}",
                     f"--attachment={attachment}",
                 ]
                 result = subprocess.run(
@@ -405,8 +408,8 @@ def process_report(app: Flask, report_id: str) -> None:
             )
 
 
-def run_demo_checks(node: str) -> dict[str, bool]:
-    """Run every behavior check against the current demo files."""
+def run_demo_checks(node: str) -> dict[str, str]:
+    """Run every behavior check; map each to its error, or "" if it passed."""
     results = {}
     for name in DEMO_CHECKS:
         result = subprocess.run(
@@ -419,26 +422,31 @@ def run_demo_checks(node: str) -> dict[str, bool]:
             timeout=15,
             check=False,
         )
-        results[name] = result.returncode == 0
+        message = re.search(r"AssertionError.*?: (.+)", result.stderr)
+        results[name] = (
+            "" if result.returncode == 0
+            else message.group(1).strip() if message
+            else "The check could not run."
+        )
     return results
 
 
 def judge_fix(
-    test_case: str | None, before: dict[str, bool], after: dict[str, bool]
+    test_case: str | None, before: dict[str, str], after: dict[str, str]
 ) -> tuple[bool, str]:
     """Accept a fix only if a failing check now passes and nothing else broke."""
-    broken = [DEMO_CHECKS[name] for name in before if before[name] and not after[name]]
+    broken = [DEMO_CHECKS[name] for name in before if not before[name] and after[name]]
     if broken:
         return False, (
             f"The agent's change broke another check ({', '.join(broken)}), "
             "so it was discarded."
         )
-    if test_case and not after[test_case]:
+    if test_case and after[test_case]:
         return False, (
             f"The agent changed the code, but the {DEMO_CHECKS[test_case]} check "
-            "still fails, so the change was discarded."
+            f"still fails, so the change was discarded. {after[test_case]}"
         )
-    repaired = [name for name in before if not before[name] and after[name]]
+    repaired = [name for name in before if before[name] and not after[name]]
     if not repaired or (test_case and test_case not in repaired):
         return False, (
             "The agent changed the code, but no automatic check could confirm that "
@@ -452,6 +460,8 @@ def identify_case(note: str) -> str | None:
     text = note.casefold()
     if any(word in text for word in ("fresh today", "contrast", "readable", "unreadable")):
         return "visual"
+    if any(word in text for word in ("basket total", "discount", "multi-buy", "free delivery")):
+        return "total"
     if any(word in text for word in ("cart count", "basket count", "badge", "quantity", "quantities")):
         return "count"
     if any(word in text for word in ("hide completed", "completed filter", "filter", "reappear")):

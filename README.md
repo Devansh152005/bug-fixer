@@ -18,7 +18,7 @@ python -m pip install -r requirements.txt
 python -m flask --app app run
 ```
 
-Open <http://127.0.0.1:5000>. Set `AGENT_TIMEOUT_SECONDS` to adjust the per-run limit. No model key is stored in this repository.
+Open <http://127.0.0.1:5000>. Set `AGENT_TIMEOUT_SECONDS` (default 180) and `AGENT_MAX_CREDITS` (default 30) to adjust the per-run limits. Copilot CLI rejects a credit limit below 30; observed runs used well under 1 credit. No model key is stored in this repository.
 
 Before using the repair button, run `copilot login` in a terminal and complete GitHub's authorization page after reviewing the requested access. A GitHub CLI login alone may not sign the Copilot CLI in.
 
@@ -31,7 +31,9 @@ The project refuses a fix run when `demo/` has uncommitted changes. This avoids 
 1. **Looks wrong:** the “FRESH TODAY” label has deliberately low contrast.
 2. **Counts wrong:** the basket badge counts uncompleted product rows rather than units (the sample basket has three uncompleted units).
 3. **Unclear report:** send “This looks wrong”; the app requests one more detail and does not start the agent.
-4. **Agent gets it wrong:** toggle “Hide completed” on and back off within 1.5 seconds. A delayed stale render removes the completed row even though the filter is off. Report this timing-dependent behavior; inspect the agent's first fix and explain what you observed. Do not claim a wrong result unless the actual run demonstrates one.
+4. **Agent gets it wrong:** the basket total ignores the 10% multi-buy discount, and the free delivery message separately makes the same mistake. Report only the total: "The basket total ignores the 10% multi-buy discount." In three trial runs the agent fixed the total and missed the delivery message each time; the `total` check caught it and the change was discarded. A second report that also names the delivery message led to the full fix.
+
+An earlier candidate for case 4 is still in the demo: turn "Hide completed" on and off within 1.5 seconds and the completed row disappears. The agent fixed that one correctly on its first attempt, so a harder bug was needed.
 
 Reset the demo after a fix by using **Undo last fix**. The project includes focused tests for report validation, persistence, and ambiguous notes. Demo behavior checks run automatically after targeted visual, count, and filter fixes:
 
@@ -39,6 +41,7 @@ Reset the demo after a fix by using **Undo last fix**. The project includes focu
 python -m unittest discover -s tests -v
 node tests/demo-check.cjs visual
 node tests/demo-check.cjs count
+node tests/demo-check.cjs total
 node tests/demo-check.cjs filter
 ```
 

@@ -22,7 +22,7 @@ function makeElement() {
   };
 }
 
-for (const selector of ["#items", "#cart-count", "#cart-total", "#hide-completed"]) {
+for (const selector of ["#items", "#cart-count", "#cart-total", "#hide-completed", "#delivery-hint"]) {
   elements.set(selector, makeElement());
 }
 
@@ -52,6 +52,12 @@ const testCase = process.argv[2];
 if (testCase === "count") {
   assert.equal(String(elements.get("#cart-count").textContent), "3",
     "Cart badge should total the units in uncompleted products.");
+} else if (testCase === "total") {
+  // Bread is 2 x $6.50 less 10%, so the basket is 11.70 + 8.00 + 4.25.
+  assert.equal(elements.get("#cart-total").textContent, "$23.95",
+    "The basket total should include the multi-buy discount.");
+  assert.equal(elements.get("#delivery-hint").textContent, "Add $1.05 for free delivery",
+    "The free delivery message should use the same discounted total.");
 } else if (testCase === "filter") {
   const filter = elements.get("#hide-completed");
   filter.listeners.click({ currentTarget: filter });
@@ -69,7 +75,7 @@ if (testCase === "count") {
   const ratio = contrastRatio(parseColor(color[1]), parseColor(background[1]));
   assert.ok(ratio >= 4.5, `Fresh Today contrast is ${ratio.toFixed(2)}:1; expected at least 4.5:1.`);
 } else {
-  throw new Error("Choose one demo check: visual, count, or filter.");
+  throw new Error("Choose one demo check: visual, count, total, or filter.");
 }
 
 process.stdout.write(`${testCase} behavior check passed.\n`);
