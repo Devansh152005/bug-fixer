@@ -72,12 +72,146 @@ These are the runs shown in the video. The history also contains earlier fixes o
 
 **What was tried first:** clicking "Hide completed" on and off within 1.5 seconds makes the completed row disappear. The agent fixed that bug correctly on its first completed try, so a harder one was needed. It is still in the demo.
 
-**To try the cases yourself:** three of the bugs are now fixed. Bring them back with:
+## Plant the four bugs again
+
+The planted bugs live in `demo/`. Three are fixed at the moment; only the "Hide completed" bug is still there. To bring them all back at once:
 
 ```powershell
 git checkout 7e7a59d -- demo
 git commit -m "Restore the planted bugs"
 ```
+
+The app reads `demo/` directly, so just refresh the page. Always commit after planting a bug: the app won't start the agent while `demo/` has uncommitted changes.
+
+To plant one by hand, make the change below in the fixed code. The agent may word its fix differently each time, so look for the line that does the job described.
+
+**1. Looks wrong: the "Fresh today" label is too pale** (`demo/styles.css`, `.fresh-label`)
+
+Set the text color to almost the same shade as the background:
+
+```css
+background:#faf9f2;color:#dbddce;
+```
+
+Report it with: "Fresh Today is not visible clearly". Check: `visual`.
+
+**2. Counts wrong: the badge counts rows, not quantities** (`demo/app.js`, `renderBasket`)
+
+Replace the statement that sets `#cart-count` with:
+
+```js
+document.querySelector("#cart-count").textContent = basketItems.length - basketItems.filter((item) => item.completed).length;
+```
+
+Report it with: "Basket badge shows 2 but the quantities add up to 3". Check: `count`.
+
+**3. Agent gets it wrong: two totals ignore the discount** (`demo/app.js`, `renderBasket` and `renderDelivery`)
+
+The bug has to be in both places, each with its own calculation. That is what tempts the agent to fix only one. Delete the shared `basketTotal` function if it exists. In `renderBasket`, set the total with:
+
+```js
+const total = basketItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+document.querySelector("#cart-total").textContent = `$${total.toFixed(2)}`;
+```
+
+In `renderDelivery`, set `spent` with:
+
+```js
+const spent = basketItems.reduce((sum, item) => sum + item.price * item.quantity, 0);
+```
+
+Report it with: "The basket total ignores the 10% multi-buy discount". Check: `total`.
+
+**4. Extra bug: a completed row disappears** (`demo/app.js`, the `#hide-completed` click handler)
+
+After the `renderBasket()` call inside that handler, add:
+
+```js
+const filterSnapshot = hideCompleted;
+window.setTimeout(() => {
+  if (filterSnapshot) {
+    document.querySelectorAll("#items .completed").forEach((row) => row.remove());
+  }
+}, 1500);
+```
+
+To see it, click "Hide completed" on and off within 1.5 seconds. Report it with: "Completed item disappears after I turn Hide completed off". Check: `filter`.
+
+The "Unclear report" case needs no planted bug. Mark anything that is correct and write "This looks wrong".
+
+## Add a new bug with its own check
+
+A bug needs a check before the agent can work on it. Without one, the app can't prove a fix, so it asks for more detail and never starts the agent. This example adds a bug where a ticked item can't be unticked.
+
+**Step 1. Write the check while the site still works.** In `tests/demo-check.cjs`, add a branch before `} else if (testCase === "filter") {`:
+
+```js
+} else if (testCase === "untick") {
+  const items = elements.get("#items");
+  // Garden tomatoes (id 3) starts ticked, so one click should untick it.
+  items.listeners.click({ target: { closest: () => ({ dataset: { id: "3" } }) } });
+  assert.doesNotMatch(items.innerHTML, /class="item completed"/,
+    "Clicking a ticked item should untick it.");
+```
+
+The checks run `demo/app.js` against a small imitation of the page. If your bug uses a new element, add its selector to the list near the top of that file.
+
+**Step 2. Register the check.** In `app.py`, add it to `DEMO_CHECKS`:
+
+```python
+"untick": "unticking a completed item",
+```
+
+**Step 3. Link notes to the check.** In `identify_case` in `app.py`, add this before `return None`:
+
+```python
+if any(word in text for word in ("untick", "uncheck")):
+    return "untick"
+```
+
+The first match wins, so choose words that no earlier check uses. For example, a note containing "badge" always goes to `count`.
+
+**Step 4. Test the link.** Import `identify_case` from `app` in `tests/test_app.py` and add this test to the class:
+
+```python
+def test_untick_note_is_linked_to_its_check(self):
+    self.assertEqual(identify_case("I can't untick Garden tomatoes"), "untick")
+```
+
+**Step 5. Confirm that the check passes on the working site.**
+
+```powershell
+node tests/demo-check.cjs untick
+python -m unittest discover -s tests
+```
+
+**Step 6. Plant the bug.** In `demo/app.js`, in the `#items` click handler, change `item.completed = !item.completed;` to:
+
+```js
+item.completed = true;
+```
+
+**Step 7. Confirm that the check now fails.** Run `node tests/demo-check.cjs untick` again. If it still passes, it doesn't detect the bug, and the app would reject every fix.
+
+**Step 8. Commit, then restart the app.** `app.py` changed, so refreshing the page isn't enough.
+
+```powershell
+git add app.py demo tests
+git commit -m "Add the untick bug and its check"
+python -m flask --app app run --port 5001
+```
+
+**Step 9. Report it** with "I can't untick Garden tomatoes". The report should end as "fixed", with a new commit from the agent.
+
+**If it doesn't work:**
+
+| What you see | Likely cause |
+|---|---|
+| "I can't tell which problem this describes" | The note contains none of your words from step 3, or the app wasn't restarted |
+| "The demo files have local changes" | The planted bug wasn't committed |
+| "...check still fails, so the change was discarded" | The agent's fix was wrong or incomplete; send a more precise note |
+| "no automatic check could confirm" | The check already passed before the fix, so it doesn't detect the bug |
+| "broke another check" | The agent's fix damaged something else and was discarded |
 
 ## Tests
 
@@ -89,4 +223,4 @@ node tests/demo-check.cjs total
 node tests/demo-check.cjs filter
 ```
 
-Each `demo-check` command fails while its bug is present. At the moment only `filter` fails. Stop the app before running the unit tests, because one test briefly edits `demo/styles.css` and then restores it.
+Each `demo-check` command fails while its bug is present. At the moment only `filter` fails. The unit tests pass either way.

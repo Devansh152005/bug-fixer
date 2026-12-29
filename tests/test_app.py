@@ -1,4 +1,5 @@
 import base64
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -147,8 +148,15 @@ class ReportFlowTests(unittest.TestCase):
                    VALUES (?, ?, ?, ?, ?)""",
                 ("report-fixed", "Fresh Today is not visible", str(screenshot), "waiting", "now"),
             )
-        stylesheet = DEMO_DIR / "styles.css"
-        original_stylesheet = stylesheet.read_bytes()
+        # Use a private copy of the site with a known bug, so this test passes
+        # whether or not the real demo currently has its bugs planted.
+        demo = Path(self.temp_dir.name) / "demo"
+        shutil.copytree(DEMO_DIR, demo)
+        stylesheet = demo / "styles.css"
+        stylesheet.write_text(
+            ".fresh-label{background:#faf9f2;color:#dbddce;font-size:6px}",
+            encoding="utf-8",
+        )
         agent_result = subprocess.CompletedProcess(
             args=["copilot"], returncode=0, stdout="Improved label contrast.", stderr=""
         )
@@ -173,32 +181,30 @@ class ReportFlowTests(unittest.TestCase):
                 return "commit-sha"
             return ""
 
-        try:
-            with (
-                patch("app.git_output", side_effect=fake_git),
-                patch(
-                    "app.shutil.which",
-                    side_effect=lambda command: {
-                        "copilot": "copilot",
-                        "node": "node",
-                    }.get(command),
-                ),
-                patch("app.subprocess.run", side_effect=run_process),
-            ):
-                process_report(self.app, "report-fixed")
+        with (
+            patch("app.DEMO_DIR", demo),
+            patch("app.git_output", side_effect=fake_git),
+            patch(
+                "app.shutil.which",
+                side_effect=lambda command: {
+                    "copilot": "copilot",
+                    "node": "node",
+                }.get(command),
+            ),
+            patch("app.subprocess.run", side_effect=run_process),
+        ):
+            process_report(self.app, "report-fixed")
 
-            updated_stylesheet = stylesheet.read_text(encoding="utf-8")
-            self.assertIn("color:#3d7552", updated_stylesheet)
-            self.assertIn("font-size:9px", updated_stylesheet)
-            with database_session(self.database) as db:
-                row = db.execute(
-                    "SELECT status, commit_sha FROM reports WHERE id = ?",
-                    ("report-fixed",),
-                ).fetchone()
-            self.assertEqual(row[0], "fixed")
-            self.assertEqual(row[1], "commit-sha")
-        finally:
-            stylesheet.write_bytes(original_stylesheet)
+        updated_stylesheet = stylesheet.read_text(encoding="utf-8")
+        self.assertIn("color:#3d7552", updated_stylesheet)
+        self.assertIn("font-size:9px", updated_stylesheet)
+        with database_session(self.database) as db:
+            row = db.execute(
+                "SELECT status, commit_sha FROM reports WHERE id = ?",
+                ("report-fixed",),
+            ).fetchone()
+        self.assertEqual(row[0], "fixed")
+        self.assertEqual(row[1], "commit-sha")
 
     def test_fix_needs_a_check_that_went_from_failing_to_passing(self):
         before = {"visual": "", "count": "Badge is 2", "filter": "Row is missing"}
