@@ -1,41 +1,77 @@
-# Patchwork — local AI bug fixer
+# Patchwork: a website that fixes its own bugs
 
-Patchwork is a one-page Flask app for the SDE Intern assignment. It embeds a deliberately buggy, one-page shopping-basket website and lets you capture, annotate, and report a visible bug to GitHub Copilot CLI. Reports, progress, agent output, and fix commits are stored locally. When you use Copilot CLI, the screenshot and note are attached to its prompt and processed according to your CLI account/settings.
+Patchwork is a one-page Flask app with a small shopping-basket site inside it. You mark a bug on a screenshot and add a note. An AI agent edits the basket site's code, the server checks the result, and the basket site reloads with the fix in place.
 
-## Requirements
+- [Decisions, known problems and unfinished parts](DECISIONS.md)
+- [AI log](AI_LOG.md)
 
-- Python 3.11 or newer
-- Node.js (used only to syntax-check the demo JavaScript after an agent run)
-- Git
-- GitHub Copilot CLI installed and signed in for the repair button
+## How it works
 
-## Setup on Windows
+1. **Report:** "Report a bug" captures the screen. If capture isn't available, you can upload a screenshot.
+2. **Mark:** draw on the screenshot and type a short note.
+3. **Send:** the server saves the report in SQLite and links the note to one of its checks. If it can't, it asks for more detail and stops. Otherwise the report joins a queue. Reports run one at a time, in the order they were saved.
+4. **Fix:** the server copies the three basket-site files and the screenshot into a temporary folder and starts the agent there.
+5. **Check:** changed files are copied back and checked. A verified fix becomes its own Git commit. Anything else is discarded, and the report says why.
+6. **Reload:** the page shows waiting, working, then fixed or not fixed, with the agent's explanation. After a fix, the embedded basket site reloads.
+
+"Undo last fix" reverts the latest fix with a new Git commit.
+
+| Path | Purpose |
+|---|---|
+| `app.py` | Server, queue, agent runner, checks and undo |
+| `templates/`, `static/` | The reporting page |
+| `demo/` | The basket site, the only code the agent can change |
+| `tests/demo-check.cjs` | Behavior checks that decide whether a fix counts |
+| `tests/test_app.py` | Unit tests, which use a fake agent |
+
+## Run it
+
+You need Python 3.11 or newer, Node.js, Git, and GitHub Copilot CLI. These commands are for Windows PowerShell:
 
 ```powershell
-py -3.12 -m venv .venv
+npm install -g @github/copilot
+copilot login
+py -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
-python -m flask --app app run
+python -m flask --app app run --port 5001
 ```
 
-Open <http://127.0.0.1:5000>. Set `AGENT_TIMEOUT_SECONDS` (default 180) and `AGENT_MAX_CREDITS` (default 30) to adjust the per-run limits. Copilot CLI rejects a credit limit below 30; observed runs used well under 1 credit. No model key is stored in this repository.
+Open <http://127.0.0.1:5001>. If your Python creates `.venv\bin` instead of `.venv\Scripts` (MSYS2 does), use that folder.
 
-Before using the repair button, run `copilot login` in a terminal and complete GitHub's authorization page after reviewing the requested access. A GitHub CLI login alone may not sign the Copilot CLI in.
+No key is stored in this repository; Copilot CLI uses its own sign-in. Your note and screenshot are sent to Copilot, so don't include secrets in them.
 
-The app and report database run locally. On **Report a bug**, choose the browser tab in the screen-share picker. If the browser cannot capture the screen, choose a saved screenshot instead. Draw on the image, add a concrete note, and send it. Each report runs in a fresh Copilot CLI session in an isolated temporary workspace containing only the three demo files and the screenshot. The agent receives only view/edit tools, with OS temporary-file access available for editor internals; only changes to the existing demo files are copied back. It is instructed not to run commands. A fix is accepted only if `node --check` passes, at least one behavior check that failed before the run now passes (including the one matching the note, if any), and no check that passed before now fails. Otherwise the change is discarded and the report says why, so a bug no check covers is reported as not fixed. Every fix is a separate commit; Undo reverts only the latest fix and refuses if it is no longer `HEAD`.
+Commit any changes in `demo/` before sending a report. The app won't start the agent while that folder has uncommitted changes.
 
-The project refuses a fix run when `demo/` has uncommitted changes. This avoids mixing the agent's edits with user work. Avoid using the app while manually editing the demo files.
+## Agent, time and cost
 
-## Four demo cases
+| | |
+|---|---|
+| Agent | GitHub Copilot CLI 1.0.129, started by the server without interaction |
+| Model | Chosen automatically by Copilot. Every recorded fix in this repository used `gpt-6-luna`. |
+| Time per fix | About 15 to 30 seconds |
+| Cost per fix | About 0.11 to 0.25 AI credits, reported as 1 premium request per run |
+| Time limit | 180 seconds; change it with `AGENT_TIMEOUT_SECONDS` |
+| Spending limit | 30 AI credits per run, the lowest Copilot CLI accepts; change it with `AGENT_MAX_CREDITS` |
 
-1. **Looks wrong:** the “FRESH TODAY” label has deliberately low contrast.
-2. **Counts wrong:** the basket badge counts uncompleted product rows rather than units (the sample basket has three uncompleted units).
-3. **Unclear report:** send “This looks wrong”; the app requests one more detail and does not start the agent.
-4. **Agent gets it wrong:** the basket total ignores the 10% multi-buy discount, and the free delivery message separately makes the same mistake. Report only the total: "The basket total ignores the 10% multi-buy discount." In three trial runs the agent fixed the total and missed the delivery message each time; the `total` check caught it and the change was discarded. A second report that also names the delivery message led to the full fix.
+Time and cost were measured on 29 December 2026.
 
-An earlier candidate for case 4 is still in the demo: turn "Hide completed" on and off within 1.5 seconds and the completed row disappears. The agent fixed that one correctly on its first attempt, so a harder bug was needed.
+## The four cases
 
-Reset the demo after a fix by using **Undo last fix**. The project includes focused tests for report validation, persistence, and ambiguous notes. Demo behavior checks run automatically after targeted visual, count, and filter fixes:
+| Case | Note to send | Result |
+|---|---|---|
+| Looks wrong | "Fresh Today is not visible clearly" | Fixed in `88e4d17` |
+| Counts wrong | "Basket badge shows 2 but the quantities add up to 3" | Fixed in `8326f52`. The badge now adds up quantities instead of counting rows. |
+| Unclear report | "This looks wrong" | Not fixed. The app asks for more detail and doesn't start the agent. |
+| Agent gets it wrong | "The basket total ignores the 10% multi-buy discount" | Not fixed on the first try, then fixed in `b8444a1` after a clearer report |
+
+Each fix was later undone to restore the bug for the demo, so the history also contains a revert commit for each one.
+
+**How the agent got it wrong:** the basket total and the free delivery message each calculate the total separately, and both ignore the discount. The agent fixed only the total. The `total` check found that the delivery message was still wrong, so the change was discarded. A second report named both problems, and that fix passed.
+
+**What was tried first:** clicking "Hide completed" on and off within 1.5 seconds makes the completed row disappear. The agent fixed that bug correctly on its first completed try, so a harder one was needed. It is still in the demo.
+
+## Tests
 
 ```powershell
 python -m unittest discover -s tests -v
@@ -45,12 +81,4 @@ node tests/demo-check.cjs total
 node tests/demo-check.cjs filter
 ```
 
-## Assignment hand-in checklist
-
-- [ ] Save a 3–5 minute recording of the real app, including the complete report-to-reload loop and all four cases.
-- [ ] Include the exact prompts used to direct the AI agent making the recording.
-- [ ] Export the Copilot chats/screenshots used in the AI log; redact personal data and secrets.
-- [ ] Record accepted/changed/rejected agent suggestions, why, and how each result was checked.
-- [ ] Add the video and repository links to the submission.
-
-The recording and AI log are not fabricated or generated by the app; record the actual behavior and disclose anything unfinished.
+The four `demo-check` commands fail while the bugs are planted; that is expected. Stop the app before running the unit tests, because one test briefly edits `demo/styles.css` and then restores it.
