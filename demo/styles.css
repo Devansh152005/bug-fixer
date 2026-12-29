@@ -1,0 +1,39 @@
+:root{font-family:"DM Sans",sans-serif;color:#263029;background:#f8f8f2;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0;min-width:310px;background:linear-gradient(180deg,#f7f7ef 0,#fff 68%)}
+button{font:inherit;cursor:pointer}
+.market{max-width:590px;margin:auto;padding:0 34px}
+.market-header{height:67px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e8e9df}
+.shop-brand{display:flex;align-items:center;gap:8px;text-decoration:none;color:#273229;font:700 12px Manrope,sans-serif}
+.shop-icon{display:grid;place-items:center;width:27px;height:27px;border-radius:9px;background:#36734f;color:#fff;font:700 11px Manrope,sans-serif}
+.shop-brand small{display:block;color:#9da398;font:500 7px "DM Sans",sans-serif;letter-spacing:1px;margin-top:3px}
+.cart-button{border:1px solid #e6e8df;border-radius:7px;background:#fff;padding:7px 9px;color:#546155;font-size:9px}
+.cart-button span{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#edf3e8;margin-left:4px;color:#477151}
+.welcome{position:relative;padding:26px 0 22px;border-bottom:1px solid #e8e9df}
+.welcome-tag,.section-kicker{color:#79917d;font-size:7px;letter-spacing:1.5px;font-weight:700}
+.welcome h1{font:800 31px/1.12 Manrope,sans-serif;letter-spacing:-1.6px;margin:11px 0 7px}
+.welcome h1 em{color:#658b68;font-style:normal}
+.welcome p{font-size:9px;color:#7a8179;margin:0}
+.fresh-label{position:absolute;right:5px;bottom:23px;background:#faf9f2;color:#dbddce;border:1px solid #f1f1ea;border-radius:5px;padding:5px 6px;font-size:6px;letter-spacing:1px;font-weight:700}
+.basket{padding:20px 0 14px}
+.basket-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
+.section-kicker{font-size:6px;color:#a2a79c}
+.basket-title h2{font:700 14px Manrope,sans-serif;margin:4px 0 0;letter-spacing:-.4px}
+.filter-toggle{padding:6px 8px;border:1px solid #e8e9df;border-radius:6px;background:#fff;color:#71796e;font-size:8px}
+.filter-toggle.active{background:#eff4ed;color:#44734f;border-color:#dbe8db}
+.items{display:grid}
+.item{display:grid;grid-template-columns:17px 1fr 31px 58px;gap:7px;align-items:center;min-height:48px;border-bottom:1px solid #eff0e9}
+.check{display:grid;place-items:center;width:13px;height:13px;border:1px solid #cad2c8;border-radius:4px;background:#fff;color:#fff;font-size:9px;padding:0}
+.completed .check{background:#75947a;border-color:#75947a}
+.item-copy strong{display:block;font-size:9px;font-weight:600}
+.item-copy small{display:block;font-size:7px;color:#9a9e95;margin-top:3px}
+.completed .item-copy strong{text-decoration:line-through;color:#9da198}
+.quantity{font-size:8px;color:#888f85}
+.price{text-align:right;font-size:8px;font-weight:600}
+.basket-total{display:flex;align-items:center;justify-content:space-between;padding:11px 0;border-bottom:1px dashed #e6e9df;font-size:9px;color:#737b71}
+.basket-total strong{font:700 12px Manrope,sans-serif;color:#2d382f}
+.basket-footer{display:flex;align-items:center;justify-content:space-between;padding-top:12px;font-size:7px;color:#9a9e95}
+.basket-footer button{border:0;border-radius:6px;background:#3d7552;color:white;padding:7px 10px;font-size:8px}
+.basket-footer button span{margin-left:10px}
+.market-footer{border-top:1px solid #e9eae2;display:flex;justify-content:space-between;padding:10px 0;color:#a3a69e;font-size:7px}
+@media(max-width:480px){.market{padding:0 21px}.welcome h1{font-size:28px}.fresh-label{right:0}.item{grid-template-columns:16px 1fr 27px 48px;gap:5px}}

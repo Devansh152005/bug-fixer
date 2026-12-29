@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Patchwork — AI bug fixer</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+</head>
+<body>
+  <main class="shell">
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="Patchwork home"><span class="brand-mark">P</span> patchwork</a>
+      <span class="top-label">LOCAL AI BUG FIXER</span>
+    </header>
+
+    <section class="intro">
+      <div>
+        <p class="eyebrow">A tiny website with a repair loop</p>
+        <h1>Spot it. Mark it.<br><span>Let the agent fix it.</span></h1>
+        <p class="lede">Capture a bug, draw on the screenshot, and send a focused report to an AI coding agent. Watch the fix land, then undo it if needed.</p>
+      </div>
+      <div class="loop-card" aria-label="Report, fix, verify, reload">
+        <span class="loop-number">01 — 04</span>
+        <div class="loop-flow"><b>Report</b><i>→</i><b>Fix</b><i>→</i><b>Verify</b><i>→</i><b>Reload</b></div>
+        <span class="loop-caption">One report at a time · changes stay local</span>
+      </div>
+    </section>
+
+    <section class="workspace">
+      <div class="preview-column">
+        <div class="section-heading">
+          <div><p class="eyebrow">LIVE PREVIEW</p><h2>Corner Market</h2></div>
+          <span class="live-pill"><i></i> running locally</span>
+        </div>
+        <div class="preview-frame">
+          <iframe id="demo-frame" title="Corner Market demo website" src="/demo/index.html"></iframe>
+        </div>
+        <div class="preview-actions">
+          <p>Found something off? Capture this page and point right at it.</p>
+          <button id="capture-button" class="button button-primary" type="button"><span aria-hidden="true">◎</span> Report a bug</button>
+        </div>
+      </div>
+
+      <aside class="right-column">
+        <section class="panel report-panel">
+          <div class="panel-heading"><div><p class="eyebrow">THE REPAIR LOOP</p><h2>Recent reports</h2></div><span id="report-count" class="count-badge">0</span></div>
+          <div id="report-list" class="report-list"><p class="empty-state">No bug reports yet. Try one of the demo cases below.</p></div>
+          <button id="undo-button" class="button button-quiet" type="button" disabled>↶ Undo last fix</button>
+        </section>
+
+        <section class="panel cases-panel">
+          <p class="eyebrow">FOUR CASES TO SHOW</p>
+          <ol class="case-list">
+            <li><span class="case-dot dot-visual"></span><div><b>Looks wrong</b><small>Hard-to-read “Fresh today” label</small></div></li>
+            <li><span class="case-dot dot-count"></span><div><b>Counts wrong</b><small>Cart count misses item quantities</small></div></li>
+            <li><span class="case-dot dot-unclear"></span><div><b>Unclear report</b><small>“This looks wrong” should get a question</small></div></li>
+            <li><span class="case-dot dot-agent"></span><div><b>Agent gets it wrong</b><small>Try the filter + completed-items edge case</small></div></li>
+          </ol>
+          <p class="case-note">Reports and screenshots are treated as untrusted input. The agent can edit only the demo website files.</p>
+        </section>
+
+        <details class="log-panel">
+          <summary><span><span class="log-icon">⌁</span> Agent activity log</span><span class="log-hint">prompt · result · check</span></summary>
+          <div id="activity-log" class="activity-log"><p class="empty-state">Agent exchanges will appear here.</p></div>
+        </details>
+      </aside>
+    </section>
+    <footer><span>PATCHWORK / INTERN TASK</span><span>Python · Flask · plain JavaScript</span></footer>
+  </main>
+
+  <dialog id="report-dialog" class="modal">
+    <form method="dialog" class="modal-head"><div><p class="eyebrow">NEW BUG REPORT</p><h2>Show the agent what you see</h2></div><button class="close-button" aria-label="Close dialog">×</button></form>
+    <div class="modal-content">
+      <p class="modal-help">Choose this browser tab when asked to share. Draw on the screenshot and add a concrete note. The image and note are sent to Copilot CLI; never include secrets.</p>
+      <div class="canvas-wrap"><canvas id="mark-canvas" aria-label="Screenshot annotation area"></canvas></div>
+      <label class="field-label" for="report-note">What looks wrong?</label>
+      <textarea id="report-note" maxlength="1000" rows="3" placeholder="Example: The cart total says 2, but the quantities add up to 3."></textarea>
+      <p id="modal-error" class="error-text" role="alert"></p>
+      <div class="modal-actions"><button id="cancel-report" class="button button-quiet" type="button">Cancel</button><button id="send-report" class="button button-primary" type="button">Send to agent <span>→</span></button></div>
+    </div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+</body>
+</html>

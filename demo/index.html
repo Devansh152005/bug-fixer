@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Corner Market — weekly basket</title>
+  <link rel="stylesheet" href="/demo/styles.css">
+</head>
+<body>
+  <main class="market">
+    <header class="market-header">
+      <a class="shop-brand" href="#" aria-label="Corner Market home"><span class="shop-icon">cm</span><span>corner market<small>GOOD THINGS, CLOSE BY</small></span></a>
+      <button class="cart-button" type="button">Basket <span id="cart-count">2</span></button>
+    </header>
+    <section class="welcome">
+      <span class="welcome-tag">YOUR WEEK, MADE EASY</span>
+      <h1>The little things<br>make a <em>good week.</em></h1>
+      <p>A few neighborhood favorites, picked fresh for you.</p>
+      <span class="fresh-label">FRESH TODAY</span>
+    </section>
+    <section class="basket">
+      <div class="basket-title"><div><span class="section-kicker">MONDAY, JUNE 16</span><h2>Your basket</h2></div><button id="hide-completed" class="filter-toggle" type="button" aria-pressed="false">Hide completed</button></div>
+      <div id="items" class="items"></div>
+      <div class="basket-total"><span>Basket total</span><strong id="cart-total">$0.00</strong></div>
+      <div class="basket-footer"><span>Thoughtfully gathered nearby.</span><button type="button">Continue <span>→</span></button></div>
+    </section>
+    <footer class="market-footer"><span>Corner Market</span><span>Local favorites, delivered with care.</span></footer>
+  </main>
+  <script src="/demo/app.js"></script>
+</body>
+</html>
