@@ -14,7 +14,7 @@ button{font:inherit;cursor:pointer}
 .welcome h1{font:800 31px/1.12 Manrope,sans-serif;letter-spacing:-1.6px;margin:11px 0 7px}
 .welcome h1 em{color:#658b68;font-style:normal}
 .welcome p{font-size:9px;color:#7a8179;margin:0}
-.fresh-label{position:absolute;right:5px;bottom:23px;background:#faf9f2;color:#dbddce;border:1px solid #f1f1ea;border-radius:5px;padding:5px 6px;font-size:6px;letter-spacing:1px;font-weight:700}
+.fresh-label{position:absolute;right:5px;bottom:23px;background:#eef4ea;color:#477151;border:1px solid #dbe8db;border-radius:5px;padding:5px 7px;font-size:8px;letter-spacing:1px;font-weight:700}
 .basket{padding:20px 0 14px}
 .basket-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:9px}
 .section-kicker{font-size:6px;color:#a2a79c}
