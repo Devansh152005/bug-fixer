@@ -22,6 +22,16 @@ This log lists the exchanges with AI agents that changed the project, in order, 
 | “i think you can improve the what i would improve part and make it a little better” | Rewrite the ending of the video script as three improvements, each with a reason. | Accepted | The first version was a flat list. | Read the new text and approved the script. |
 | “i approve the script and i would like to go ahead with Zira” | Record the real project with an automated browser. In the first recording the agent fixed the harder bug completely, which didn't match the script. | Changed: undid that fix and recorded the case again, with a note on screen saying so | The brief asks to see the agent slip, but hiding the successful try would be misleading. | In the second recording the check rejected the first fix and accepted the second (`a26071a`). Sample frames, captions and sound level were checked. |
 
-## Exported chats
+## Chat screenshots
 
-To do: add the exported Copilot and Claude Code chats, or screenshots of them, with personal details removed.
+These show key moments from the chats, not the full conversations.
+
+| Screenshot | What it shows |
+|---|---|
+| [1. First plan](chats/01-copilot-first-plan.png) | Copilot: asking for a plan and risks before any code |
+| [2. Simple stack](chats/02-copilot-simple-stack.png) | Copilot: asking for a simple stack and a one-page site |
+| [3. First failed report](chats/03-copilot-first-failed-report.png) | Copilot: the first "Fresh Today" report failed because Copilot CLI wasn't available |
+| [4. Project check](chats/04-claude-project-check.png) | Claude Code: the start of the review that found the `apply_patch` cause |
+| [5. Harder bug and spending limit](chats/05-claude-harder-bug-and-limit.png) | Claude Code: approving the harder fourth bug and the spending limit |
+| [6. Weakness found](chats/06-claude-weakness-found.png) | Claude Code: deciding to fix the weakness found by the hostile note test |
+| [7. Video script approved](chats/07-claude-video-script-approved.png) | Claude Code: approving the video script and voice |
