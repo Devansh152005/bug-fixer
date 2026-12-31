@@ -17,6 +17,8 @@ Patchwork is a one-page Flask app with a small shopping-basket site inside it. Y
 
 "Undo last fix" reverts the latest fix with a new Git commit.
 
+The app never commits to `main`, even if a note asks for it. If `main` is checked out, it first switches to a new branch named after the report, such as `fix/<report id>`. Later fixes stay on that branch.
+
 | Path | Purpose |
 |---|---|
 | `app.py` | Server, queue, agent runner, checks and undo |

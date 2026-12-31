@@ -15,6 +15,7 @@ from app import (
     identify_case,
     judge_color_request,
     judge_fix,
+    leave_protected_branch,
     process_report,
 )
 from font_colors import (
@@ -284,6 +285,29 @@ class ReportFlowTests(unittest.TestCase):
         for note, selectors in cases.items():
             with self.subTest(note):
                 self.assertEqual(parse_color_request(note), (selectors, "red"))
+
+    def test_commits_never_land_on_main(self):
+        repo = Path(self.temp_dir.name) / "repo"
+
+        def git(*args):
+            return subprocess.run(
+                ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+
+        repo.mkdir()
+        git("init", "--quiet", "--initial-branch=main")
+        (repo / "a.css").write_text("old", encoding="utf-8")
+        git("add", "a.css")
+        git("commit", "--quiet", "-m", "base")
+        (repo / "a.css").write_text("new", encoding="utf-8")
+        with patch("app.ROOT", repo):
+            leave_protected_branch("fix/one")
+            self.assertEqual(git("branch", "--show-current"), "fix/one")
+            self.assertEqual((repo / "a.css").read_text(encoding="utf-8"), "new")
+            # Later fixes stay on the branch that is already in use.
+            leave_protected_branch("fix/two")
+            self.assertEqual(git("branch", "--show-current"), "fix/one")
 
     def test_uncommitted_edits_survive_a_refused_report(self):
         with database_session(self.database) as db:
