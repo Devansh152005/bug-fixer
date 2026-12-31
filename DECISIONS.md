@@ -6,8 +6,8 @@
 |---|---|---|
 | A fix counts only if a check that failed before now passes, and no other check breaks | Trusting the agent's reply, or only checking that the JavaScript parses | The agent can say it is done when it isn't. In the basket total case it reported success after half a fix. |
 | If no check can confirm a change, discard it and show "not fixed" | Keeping the change and hoping it is right | "Fixed" should mean something was tested. The cost is that a new kind of bug needs a new check first. |
-| The agent works on a temporary copy of the three basket-site files | Running it directly in the repository | Only those three files are copied back, so other edits never reach the project. |
-| The agent gets only file viewing and editing tools | Allowing shell commands | A fix here doesn't need commands, and a hostile note could try to misuse them. |
+| The agent works on a temporary copy of the three basket-site files | Running it directly in the repository | Only those three files are copied back, so other edits never reach the project. The one exception is `static/colors.css`, which holds only font colors for the Patchwork page and is included when a report asks for one. |
+| The agent gets only file viewing and editing tools | Allowing shell commands | A fix here doesn't need commands, and a hostile note could try to misuse them.|
 | The note is described to the agent as untrusted, and hard limits back that up | Relying on the prompt alone | A prompt can be ignored; limited tools, copied files and checks don't depend on the agent obeying. |
 | A single queue stored in SQLite | One thread per report, competing for a lock | A lock allows one run at a time but doesn't guarantee the order. |
 | A note must be linked to a known check before the agent starts; otherwise the app asks for more detail | A fixed list of vague phrases, or letting the agent decide | The list missed reworded notes. Without a link, the agent could repair something unrelated and the app would call it fixed. |

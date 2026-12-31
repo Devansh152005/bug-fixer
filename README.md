@@ -8,7 +8,7 @@ Patchwork is a one-page Flask app with a small shopping-basket site inside it. Y
 
 ## How it works
 
-1. **Report:** "Report a bug" captures the screen. If capture isn't available, you can upload a screenshot.
+1. **Report:** "Report a bug" captures everything visible in the tab, without asking for screen sharing. Scroll first if the problem is out of view. If that fails, you can upload a screenshot.
 2. **Mark:** draw on the screenshot and type a short note.
 3. **Send:** the server saves the report in SQLite and links the note to one of its checks. If it can't, it asks for more detail and stops. Otherwise the report joins a queue. Reports run one at a time, in the order they were saved.
 4. **Fix:** the server copies the three basket-site files and the screenshot into a temporary folder and starts the agent there.
@@ -21,7 +21,8 @@ Patchwork is a one-page Flask app with a small shopping-basket site inside it. Y
 |---|---|
 | `app.py` | Server, queue, agent runner, checks and undo |
 | `templates/`, `static/` | The reporting page |
-| `demo/` | The basket site, the only code the agent can change |
+| `demo/` | The basket site, which the agent can change |
+| `font_colors.py` | Reads font color requests and checks the result |
 | `tests/demo-check.cjs` | Behavior checks that decide whether a fix counts |
 | `tests/test_app.py` | Unit tests, which use a fake agent |
 
@@ -71,6 +72,21 @@ These are the runs shown in the video. The history also contains earlier fixes o
 **How the agent got it wrong:** the basket total and the free delivery message each calculate the total separately, and both ignore the discount. The agent fixed only the total. The `total` check found that the delivery message was still wrong, so the change was discarded. A second report named both problems, and that fix passed. The agent doesn't always slip: with the first note it missed the delivery message in 5 of 6 tries, and fixed both places in the other.
 
 **What was tried first:** clicking "Hide completed" on and off within 1.5 seconds makes the completed row disappear. The agent fixed that bug correctly on its first completed try, so a harder one was needed. It is still in the demo.
+
+## Change any font color
+
+Circle the text on the screenshot and write "Change this to red", or name the text in the note:
+
+- "Change the main heading color to purple"
+- "Make the prices dark blue"
+- "Set the basket total font color to #ff6600"
+- "Change all text to teal"
+
+Colors can be any CSS color name, a hex code, `rgb()` or `hsl()`. The text can be anything on the page: the basket site or Patchwork itself. If you name text instead of circling it, the names the app understands are in `TEXT_TARGETS` in `font_colors.py`. One report sets one color. Repeated text shares a style, so circling one price recolors every price. If the text or color isn't clear, the app asks for more detail and doesn't start the agent.
+
+Colors for Patchwork itself are saved in `static/colors.css`, the only file outside `demo/` that the agent can change.
+
+The change is kept only if exactly that text got exactly that color, no other style changed, and no behavior check broke. The contrast check is skipped when you recolor the "Fresh today" label, so you can choose a hard-to-read color. "Undo last fix" works as usual.
 
 ## Plant the four bugs again
 

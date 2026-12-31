@@ -11,7 +11,11 @@ const reportCount = document.querySelector("#report-count");
 const undoButton = document.querySelector("#undo-button");
 const log = document.querySelector("#activity-log");
 const toast = document.querySelector("#toast");
-let capturedImage = null;
+const demoFrame = document.querySelector("#demo-frame");
+const textSelectors = JSON.parse(canvas.dataset.textSelectors);
+const CAPTURE_SCALE = 2;
+let textBoxes = [];
+let strokes = [];
 let drawing = false;
 let pollTimer = null;
 let lastStatuses = new Map();
@@ -29,34 +33,127 @@ function escapeHtml(value) {
   })[char]);
 }
 
-async function captureScreen() {
-  if (!navigator.mediaDevices?.getDisplayMedia) {
-    throw new Error("Direct screen capture is not supported in this browser.");
-  }
-  const stream = await navigator.mediaDevices.getDisplayMedia({
-    video: { displaySurface: "browser" },
-    audio: false
-  });
-  try {
-    const video = document.createElement("video");
-    video.srcObject = stream;
-    await video.play();
-    await new Promise((resolve) => {
-      if (video.readyState >= 2) resolve();
-      else video.addEventListener("loadeddata", resolve, { once: true });
-    });
-    const screenshot = document.createElement("canvas");
-    screenshot.width = video.videoWidth;
-    screenshot.height = video.videoHeight;
-    screenshot.getContext("2d").drawImage(video, 0, 0);
-    return screenshot;
-  } finally {
-    stream.getTracks().forEach((track) => track.stop());
-  }
+// Captures what is visible in this tab. The pages are drawn from their own HTML and
+// CSS, so the browser never has to ask for screen sharing permission.
+async function capturePage() {
+  const site = demoFrame.contentDocument;
+  if (!site?.body) throw new Error("The demo page has not loaded yet. Try again.");
+  const view = document.documentElement;
+  const screenshot = document.createElement("canvas");
+  screenshot.width = view.clientWidth * CAPTURE_SCALE;
+  screenshot.height = view.clientHeight * CAPTURE_SCALE;
+  const drawing2d = screenshot.getContext("2d");
+  drawing2d.scale(CAPTURE_SCALE, CAPTURE_SCALE);
+  drawing2d.drawImage(await renderVisible(document), 0, 0);
+  // The drawn page can't contain a live frame, so draw the basket site over its place.
+  const frame = demoFrame.getBoundingClientRect();
+  drawing2d.save();
+  drawing2d.beginPath();
+  drawing2d.roundRect(frame.left, frame.top, frame.width, frame.height, 12);
+  drawing2d.clip();
+  drawing2d.drawImage(await renderVisible(site), frame.left, frame.top);
+  drawing2d.restore();
+  screenshot.toDataURL(); // Fails here, not on send, if the browser blocks reading it.
+  return {
+    screenshot,
+    boxes: [...findTextBoxes(document, 0, 0), ...findTextBoxes(site, frame.left, frame.top)]
+  };
 }
 
-function openReportDialog(image) {
-  capturedImage = image;
+// Returns an image of the part of a page that is scrolled into view.
+async function renderVisible(page) {
+  const view = page.documentElement;
+  const { clientWidth: width, clientHeight: height } = view;
+  const { scrollX, scrollY } = page.defaultView;
+  const copy = view.cloneNode(true);
+  copy.querySelectorAll("script, link, dialog, .toast").forEach((node) => node.remove());
+  // Frames take up no space inside an SVG, so keep their place with an empty block.
+  const frames = page.querySelectorAll("iframe");
+  copy.querySelectorAll("iframe").forEach((node, index) => {
+    const space = page.createElement("div");
+    space.style.height = `${frames[index].offsetHeight}px`;
+    node.replaceWith(space);
+  });
+  copy.querySelector("#capture-button")?.removeAttribute("disabled");
+  const style = page.createElement("style");
+  style.textContent = [...page.styleSheets]
+    .flatMap((sheet) => [...sheet.cssRules].map((rule) => rule.cssText)).join("\n");
+  copy.querySelector("head").append(style);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}">` +
+    `<foreignObject x="${-scrollX}" y="${-scrollY}" width="${width}" height="${view.scrollHeight}">` +
+    `${new XMLSerializer().serializeToString(copy)}</foreignObject></svg>`;
+  const image = new Image();
+  await new Promise((resolve, reject) => {
+    image.onload = resolve;
+    image.onerror = () => reject(new Error("Could not capture the page. Choose a screenshot instead."));
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  });
+  return image;
+}
+
+// Where each visible piece of text sits on the screenshot, and the selector that
+// colors it. Selectors on the Patchwork page itself start with "patchwork:".
+function findTextBoxes(page, offsetX, offsetY) {
+  const boxes = [];
+  const { clientWidth, clientHeight } = page.documentElement;
+  const onPatchwork = page === document;
+  const known = onPatchwork ? textSelectors.patchwork : textSelectors.demo;
+  const walker = page.createTreeWalker(page.body, NodeFilter.SHOW_TEXT);
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!node.data.trim()) continue;
+    let selector = null;
+    for (let element = node.parentElement; element && !selector; element = element.parentElement) {
+      // The longest match is the most specific one, such as ".completed .item-copy strong".
+      selector = known.filter((item) => element.matches(item))
+        .sort((a, b) => b.length - a.length)[0];
+    }
+    if (!selector) continue;
+    const range = page.createRange();
+    range.selectNodeContents(node);
+    for (const rect of range.getClientRects()) {
+      if (!rect.width || !rect.height || rect.bottom <= 0 || rect.right <= 0 ||
+          rect.top >= clientHeight || rect.left >= clientWidth) continue;
+      boxes.push({
+        selector: onPatchwork ? `patchwork:${selector}` : selector,
+        left: (rect.left + offsetX) * CAPTURE_SCALE,
+        top: (rect.top + offsetY) * CAPTURE_SCALE,
+        right: (rect.right + offsetX) * CAPTURE_SCALE,
+        bottom: (rect.bottom + offsetY) * CAPTURE_SCALE
+      });
+    }
+  }
+  return boxes;
+}
+
+// Text that a stroke mostly surrounds or crosses; otherwise the closest text to it.
+function markedSelectors() {
+  const marked = new Set();
+  for (const stroke of strokes) {
+    const covered = (box, margin) => {
+      const width = Math.min(box.right, stroke.right + margin) - Math.max(box.left, stroke.left - margin);
+      const height = Math.min(box.bottom, stroke.bottom + margin) - Math.max(box.top, stroke.top - margin);
+      if (width <= 0 || height <= 0) return 0;
+      return width * height / ((box.right - box.left) * (box.bottom - box.top));
+    };
+    const inside = textBoxes.filter((box) => covered(box, 0) >= 0.5);
+    if (inside.length) {
+      inside.forEach((box) => marked.add(box.selector));
+      continue;
+    }
+    // An underline or a dot covers little of the text, so allow a small margin.
+    const [nearest] = textBoxes
+      .map((box) => ({ box, share: covered(box, 8 * CAPTURE_SCALE) }))
+      .filter(({ share }) => share > 0)
+      .sort((a, b) => b.share - a.share);
+    if (nearest) marked.add(nearest.box.selector);
+  }
+  return [...marked];
+}
+
+function openReportDialog(image, boxes = []) {
+  textBoxes = boxes;
+  strokes = [];
   canvas.width = image.width;
   canvas.height = image.height;
   context.drawImage(image, 0, 0);
@@ -68,10 +165,11 @@ function openReportDialog(image) {
 captureButton.addEventListener("click", async () => {
   captureButton.disabled = true;
   try {
-    openReportDialog(await captureScreen());
+    const { screenshot, boxes } = await capturePage();
+    openReportDialog(screenshot, boxes);
   } catch (error) {
     uploadButton.hidden = false;
-    showToast(error.message || "Could not capture the screen.");
+    showToast(error.message || "Could not capture the page.");
   } finally {
     captureButton.disabled = false;
   }
@@ -122,16 +220,22 @@ canvas.addEventListener("pointerdown", (event) => {
   drawing = true;
   canvas.setPointerCapture(event.pointerId);
   const point = pointerPosition(event);
+  strokes.push({ left: point.x, right: point.x, top: point.y, bottom: point.y });
   context.beginPath();
   context.moveTo(point.x, point.y);
   context.strokeStyle = "#ef4e36";
-  context.lineWidth = Math.max(4, canvas.width / 180);
+  context.lineWidth = Math.max(4, canvas.width / 450);
   context.lineCap = "round";
   context.lineJoin = "round";
 });
 canvas.addEventListener("pointermove", (event) => {
   if (!drawing) return;
   const point = pointerPosition(event);
+  const stroke = strokes[strokes.length - 1];
+  stroke.left = Math.min(stroke.left, point.x);
+  stroke.right = Math.max(stroke.right, point.x);
+  stroke.top = Math.min(stroke.top, point.y);
+  stroke.bottom = Math.max(stroke.bottom, point.y);
   context.lineTo(point.x, point.y);
   context.stroke();
 });
@@ -157,7 +261,9 @@ document.querySelector("#send-report").addEventListener("click", async (event) =
     const response = await fetch("/api/reports", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ note, image: canvas.toDataURL("image/png") })
+      body: JSON.stringify({
+        note, image: canvas.toDataURL("image/png"), marked: markedSelectors()
+      })
     });
     const result = await response.json();
     if (!response.ok) throw new Error(result.error || "Could not send this report.");
@@ -224,8 +330,8 @@ async function pollReports() {
       ["waiting", "working"].includes(before.get(report.id)) &&
       !["waiting", "working"].includes(report.status));
     if (finished.some((report) => report.status === "fixed")) {
-      document.querySelector("#demo-frame").contentWindow.location.reload();
-      showToast("Fix verified. The demo page has reloaded.");
+      reloadStyles();
+      showToast("Fix verified. The page now shows the change.");
     } else if (finished.length) {
       showToast("Not fixed. See the report for the reason.");
     }
@@ -239,6 +345,12 @@ function startPolling() {
   if (!pollTimer) pollTimer = window.setTimeout(pollReports, 1500);
 }
 
+// Shows a finished change on both the basket site and this page.
+function reloadStyles() {
+  demoFrame.contentWindow.location.reload();
+  document.querySelector("#patchwork-colors").href = `/patchwork-colors.css?${Date.now()}`;
+}
+
 undoButton.addEventListener("click", async () => {
   undoButton.disabled = true;
   const response = await fetch("/api/undo", { method: "POST" });
@@ -249,7 +361,7 @@ undoButton.addEventListener("click", async () => {
     await refreshReports();
     return;
   }
-  document.querySelector("#demo-frame").contentWindow.location.reload();
+  reloadStyles();
   await refreshReports();
   showToast("Last fix undone and recorded in Git.");
 });

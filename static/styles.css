@@ -68,14 +68,14 @@ h2{font:700 17px Manrope,sans-serif;letter-spacing:-.35px;margin:0}
 .log-entry b{font-weight:600}
 .log-entry pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:80px;overflow:auto;color:#74746a;font:9px/1.5 "DM Mono",monospace}
 footer{display:flex;justify-content:space-between;border-top:1px solid var(--line);margin-top:26px;padding:15px 0 22px;font-size:8px}
-.modal{width:min(650px,calc(100% - 28px));border:1px solid var(--line);border-radius:15px;padding:0;background:#fffefa;color:var(--ink);box-shadow:0 24px 90px #171a1738}
+.modal{width:min(1240px,calc(100% - 28px));border:1px solid var(--line);border-radius:15px;padding:0;background:#fffefa;color:var(--ink);box-shadow:0 24px 90px #171a1738}
 .modal::backdrop{background:#1b201bcc;backdrop-filter:blur(3px)}
 .modal-head{display:flex;justify-content:space-between;align-items:flex-start;padding:19px 21px 13px;border-bottom:1px solid var(--line)}
 .modal-head h2{font-size:16px}
 .close-button{border:0;background:transparent;color:#79796f;font-size:23px;line-height:1}
 .modal-content{padding:16px 21px 20px}
 .modal-help{font-size:11px;line-height:1.6;color:#77776e;margin-bottom:12px}
-.canvas-wrap{max-height:340px;overflow:auto;border:1px dashed #d1d1c7;border-radius:8px;background:#f1f0eb;display:flex;justify-content:center}
+.canvas-wrap{max-height:56vh;overflow:auto;border:1px dashed #d1d1c7;border-radius:8px;background:#f1f0eb;display:flex;justify-content:center;align-items:flex-start}
 #mark-canvas{display:block;max-width:100%;height:auto;cursor:crosshair;touch-action:none}
 .field-label{display:block;font-size:10px;font-weight:600;margin:14px 0 6px}
 textarea{width:100%;resize:vertical;min-height:70px;padding:10px 11px;border:1px solid var(--line);border-radius:8px;background:#fcfbf7;font-size:12px;line-height:1.5;outline:none}
