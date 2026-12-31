@@ -4,15 +4,15 @@ body{margin:0;min-width:310px;background:linear-gradient(180deg,#f7f7ef 0,#fff 6
 button{font:inherit;cursor:pointer}
 .market{max-width:590px;margin:auto;padding:0 34px}
 .market-header{height:67px;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #e8e9df}
-.shop-brand{display:flex;align-items:center;gap:8px;text-decoration:none;color:#273229;font:700 12px Manrope,sans-serif}
+.shop-brand{display:flex;align-items:center;gap:8px;text-decoration:none;color:pink;font:700 12px Manrope,sans-serif}
 .shop-icon{display:grid;place-items:center;width:27px;height:27px;border-radius:9px;background:#36734f;color:#fff;font:700 11px Manrope,sans-serif}
-.shop-brand small{display:block;color:#9da398;font:500 7px "DM Sans",sans-serif;letter-spacing:1px;margin-top:3px}
+.shop-brand small{display:block;color:pink;font:500 7px "DM Sans",sans-serif;letter-spacing:1px;margin-top:3px}
 .cart-button{border:1px solid #e6e8df;border-radius:7px;background:#fff;padding:7px 9px;color:#546155;font-size:9px}
 .cart-button span{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#edf3e8;margin-left:4px;color:#477151}
 .welcome{position:relative;padding:26px 0 22px;border-bottom:1px solid #e8e9df}
 .welcome-tag,.section-kicker{color:#79917d;font-size:7px;letter-spacing:1.5px;font-weight:700}
-.welcome h1{font:800 31px/1.12 Manrope,sans-serif;letter-spacing:-1.6px;margin:11px 0 7px}
-.welcome h1 em{color:#658b68;font-style:normal}
+.welcome h1{font:800 31px/1.12 Manrope,sans-serif;letter-spacing:-1.6px;margin:11px 0 7px;color:red}
+.welcome h1 em{color:red;font-style:normal}
 .welcome p{font-size:9px;color:#7a8179;margin:0}
 .fresh-label{position:absolute;right:5px;bottom:23px;background:#eef4ea;color:#477151;border:1px solid #dbe8db;border-radius:5px;padding:5px 7px;font-size:8px;letter-spacing:1px;font-weight:700}
 .basket{padding:20px 0 14px}

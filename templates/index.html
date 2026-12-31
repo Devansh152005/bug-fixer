@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Patchwork — AI bug fixer</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}">
+  <link id="patchwork-colors" rel="stylesheet" href="/patchwork-colors.css">
 </head>
 <body>
   <main class="shell">
@@ -60,7 +61,7 @@
             <li><span class="case-dot dot-unclear"></span><div><b>Unclear report</b><small>“This looks wrong” should get a question</small></div></li>
             <li><span class="case-dot dot-agent"></span><div><b>Agent gets it wrong</b><small>Basket total ignores the multi-buy discount</small></div></li>
           </ol>
-          <p class="case-note">Reports and screenshots are treated as untrusted input. The agent can edit only the demo website files.</p>
+          <p class="case-note">Reports and screenshots are treated as untrusted input. The agent can edit only the demo website files and this page’s font colors.</p>
         </section>
 
         <details class="log-panel">
@@ -75,8 +76,8 @@
   <dialog id="report-dialog" class="modal">
     <form method="dialog" class="modal-head"><div><p class="eyebrow">NEW BUG REPORT</p><h2>Show the agent what you see</h2></div><button class="close-button" aria-label="Close dialog">×</button></form>
     <div class="modal-content">
-      <p class="modal-help">Choose this browser tab when asked to capture. If screen capture is unavailable, choose a saved screenshot instead. Draw on it and add a concrete note. The image and note are sent to Copilot CLI; never include secrets.</p>
-      <div class="canvas-wrap"><canvas id="mark-canvas" aria-label="Screenshot annotation area"></canvas></div>
+      <p class="modal-help">This is your screen as it looks now. Draw on it and add a concrete note. To change a font color, circle the text and write “Change this to red”, or name the text, such as “Change the main heading color to purple”. This works for any text on this page. The image and note are sent to Copilot CLI; never include secrets.</p>
+      <div class="canvas-wrap"><canvas id="mark-canvas" data-text-selectors="{{ text_selectors | tojson | forceescape }}" aria-label="Screenshot annotation area"></canvas></div>
       <label class="field-label" for="report-note">What looks wrong?</label>
       <textarea id="report-note" maxlength="1000" rows="3" placeholder="Example: The cart total says 2, but the quantities add up to 3."></textarea>
       <p id="modal-error" class="error-text" role="alert"></p>

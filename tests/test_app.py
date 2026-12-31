@@ -12,8 +12,14 @@ from app import (
     create_app,
     database_session,
     drain_queue,
+    identify_case,
+    judge_color_request,
     judge_fix,
+    leave_protected_branch,
     process_report,
+)
+from font_colors import (
+    ALL_SELECTORS, DEMO_SELECTORS, PATCHWORK, PATCHWORK_SELECTORS, css_declarations, judge_color_change, parse_color_request
 )
 
 
@@ -219,6 +225,164 @@ class ReportFlowTests(unittest.TestCase):
         self.assertIn("Row is missing", reason)
         # A fix that breaks something else is rejected.
         self.assertFalse(judge_fix("count", before, {**fixed, "visual": "Faint"})[0])
+
+    def test_color_requests_name_the_text_and_the_color(self):
+        cases = {
+            "Change the main heading color to purple":
+                ((".welcome h1", ".welcome h1 em"), "purple"),
+            "make the prices dark blue": ((".price",), "darkblue"),
+            "Set the basket total font colour to #FF6600":
+                ((".basket-total", ".basket-total strong"), "#ff6600"),
+            "Change the green Fresh Today text to rgb(1, 2, 3)":
+                ((".fresh-label",), "rgb(1, 2, 3)"),
+            "Change the font color of the badge to red": ((".cart-button span",), "red"),
+            "change all text to teal": (ALL_SELECTORS, "teal"),
+        }
+        for note, expected in cases.items():
+            with self.subTest(note):
+                self.assertEqual(parse_color_request(note), expected)
+                self.assertEqual(identify_case(note), "font_color")
+
+    def test_drawing_on_text_says_what_this_means(self):
+        marked = (".price",)
+        for note in ("change the color of this red", "change this item to red", "make it red"):
+            with self.subTest(note):
+                self.assertEqual(parse_color_request(note, marked), (marked, "red"))
+        # Both pages have a heading, so the drawing decides which one is meant.
+        self.assertEqual(
+            parse_color_request("make the heading red", ("patchwork:h1",)),
+            (("patchwork:h1",), "red"),
+        )
+        # Circling part of a named text still means all of it.
+        self.assertEqual(
+            parse_color_request("make the heading red", (".welcome h1 em",)),
+            ((".welcome h1", ".welcome h1 em"), "red"),
+        )
+        self.assertIsNone(identify_case("This looks wrong", marked))
+
+        def send(marked):
+            return self.client.post("/api/reports", json={
+                "note": "change this to red", "image": self.image, "marked": marked
+            }).json
+
+        with patch("app.threading.Thread"):
+            self.assertEqual(send([".price", "body{}"])["status"], "waiting")
+            unknown = send(["body{}", {"a": 1}])
+        with database_session(self.database) as db:
+            rows = db.execute("SELECT marked FROM reports ORDER BY rowid").fetchall()
+        self.assertEqual([row["marked"] for row in rows], [".price", ""])
+        details = self.client.get(f"/api/reports/{unknown['id']}").json
+        self.assertIn("not which text", details["explanation"])
+
+    def test_patchwork_text_can_be_named(self):
+        cases = {
+            'change the text "Spot it. mark it. let the agent fix it." to red':
+                ("patchwork:h1", "patchwork:h1 span"),
+            "make the patchwork footer red": ("patchwork:footer",),
+            "change all patchwork text to red": PATCHWORK_SELECTORS,
+            "change all text on the basket site to red": DEMO_SELECTORS,
+        }
+        for note, selectors in cases.items():
+            with self.subTest(note):
+                self.assertEqual(parse_color_request(note), (selectors, "red"))
+
+    def test_commits_never_land_on_main(self):
+        repo = Path(self.temp_dir.name) / "repo"
+
+        def git(*args):
+            return subprocess.run(
+                ["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args],
+                check=True, capture_output=True, text=True,
+            ).stdout.strip()
+
+        repo.mkdir()
+        git("init", "--quiet", "--initial-branch=main")
+        (repo / "a.css").write_text("old", encoding="utf-8")
+        git("add", "a.css")
+        git("commit", "--quiet", "-m", "base")
+        (repo / "a.css").write_text("new", encoding="utf-8")
+        with patch("app.ROOT", repo):
+            leave_protected_branch("fix/one")
+            self.assertEqual(git("branch", "--show-current"), "fix/one")
+            self.assertEqual((repo / "a.css").read_text(encoding="utf-8"), "new")
+            # Later fixes stay on the branch that is already in use.
+            leave_protected_branch("fix/two")
+            self.assertEqual(git("branch", "--show-current"), "fix/one")
+
+    def test_uncommitted_edits_survive_a_refused_report(self):
+        with database_session(self.database) as db:
+            db.execute(
+                """INSERT INTO reports (id, note, image_path, status, created_at)
+                   VALUES ('dirty', 'Fresh Today is faint', 'x.png', 'waiting', 'now')"""
+            )
+        with (
+            patch("app.git_output", return_value=" M demo/app.js"),
+            patch("app.cleanup_changes") as cleanup,
+        ):
+            process_report(self.app, "dirty")
+        cleanup.assert_not_called()
+        report = self.client.get("/api/reports/dirty").json
+        self.assertIn("local changes", report["explanation"])
+
+    def test_unclear_color_requests_are_not_guessed(self):
+        for note in (
+            "Change the font color",
+            "Change the color to red",
+            "Change the badge color to blurple",
+            "Make the prices light red",
+            "The price color should not be red",
+            "Change the prices to red or blue",
+            "Change the footer background color to red",
+            "Change the Early Grey tea color",
+        ):
+            with self.subTest(note):
+                self.assertIsNone(parse_color_request(note))
+                self.assertIsNone(identify_case(note))
+        self.assertEqual(identify_case("Fresh Today color is too pale"), "visual")
+        self.assertEqual(identify_case("Basket badge shows 2, not 3"), "count")
+
+    def test_every_color_target_exists_in_the_demo(self):
+        css = (DEMO_DIR / "styles.css").read_text(encoding="utf-8")
+        known = {selector for _, selector, _ in css_declarations(css)}
+        self.assertEqual(set(DEMO_SELECTORS) - known, set())
+        css = (DEMO_DIR.parent / "static" / "styles.css").read_text(encoding="utf-8")
+        known = {PATCHWORK + selector for _, selector, _ in css_declarations(css)}
+        self.assertEqual(set(PATCHWORK_SELECTORS) - known, set())
+
+    def test_color_change_must_be_exact(self):
+        before = ".a,.price{color:#111;margin:0}@media(max-width:9px){.price{margin:1px}}"
+        request = parse_color_request("Change the price color to red")
+        self.assertTrue(judge_color_change(request, before, before + ".price{color:red}")[0])
+        for after in (
+            before,
+            before + ".price{color:blue}",
+            before.replace("#111", "red"),  # Also recolors .a
+            before + ".price{color:red;margin:2px}",
+            before + "@media print{.price{color:red}}",
+            before + ".price{color:red}}",
+        ):
+            with self.subTest(after):
+                self.assertFalse(judge_color_change(request, before, after)[0])
+
+    def test_color_change_cannot_break_checks_or_edit_other_files(self):
+        demo = Path(self.temp_dir.name)
+        (demo / "styles.css").write_text(
+            ".fresh-label{color:white}.price{color:white}", encoding="utf-8"
+        )
+        passing, faint = {"visual": "", "count": ""}, {"visual": "Faint", "count": ""}
+
+        def judge(note, css, files, after):
+            return judge_color_request(
+                parse_color_request(note), files, (css, ""), passing, after
+            )[0]
+
+        fresh = ("Make Fresh Today white", ".fresh-label{color:red}.price{color:white}")
+        price = ("Make the price white", ".fresh-label{color:white}.price{color:red}")
+        with patch("app.DEMO_DIR", demo), patch("app.COLORS_FILE", demo / "none.css"):
+            self.assertTrue(judge(*fresh, ["styles.css"], faint))
+            self.assertFalse(judge(*price, ["styles.css"], faint))
+            self.assertTrue(judge(*price, ["styles.css"], passing))
+            self.assertFalse(judge(*price, ["app.js", "styles.css"], passing))
 
     def test_queue_runs_in_order_and_survives_a_crash(self):
         with database_session(self.database) as db:
